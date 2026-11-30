@@ -89,6 +89,19 @@ Markdown is generated from the evaluated report for local download.
 Case input stays in memory. The server listens on loopback and the browser
 uses only same-origin requests.
 
+### Inspect a finalized USDT swap
+
+The approved **Verify swap** page checks the official Agent ID balance for
+an address already exposed to the receipt console or the sender of a
+user-supplied finalized public BNB Chain transaction. It remembers the
+verified holder address in the browser. The checker can find a recent supported swap for
+that wallet or inspect a supplied hash. It reports observed token events
+and gas from a finalized receipt. It compares the spend, output token and
+optional minimum only against approved limits supplied by the user.
+The first scope is one Binance-Peg USDT debit and one other ERC-20 credit
+in a zero-native-value transaction sent by the matched wallet. Reads
+confer no authorization and carry the `RPC_FINALIZED_READ` label.
+
 ### First implementation
 
 - Support one zero-value custom contract call on BNB Smart Chain mainnet

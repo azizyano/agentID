@@ -1,3 +1,124 @@
+# Simplified Verify Swap setup — 2026-11-30
+
+Removed the Agent ID name field. Opening **Verify swap** from the receipt
+console can hand off the already selected public BNB Chain address within
+the same tab. The **Use connected wallet** button checks its Agent ID
+balance against the official registry. The other path uses one finalized
+public transaction link and checks its sender the same way. Failed holder
+checks leave the wallet unselected. Verify Swap uses public RPC and stores
+only the verified address. Older saved profiles are reduced to that address.
+
+Ran `node --test tests/js/swap_checker_test.cjs tests/js/mvp_ui_test.cjs`
+(28 passed), JavaScript syntax checks and `git diff --check`. In a
+loopback browser, the owner's receipt link alone selected the wallet
+ending `3670`. Reload restored the wallet and reran the limited recent
+search. No supported swap was found. The connected-address handoff was
+tested in fixtures. The local change is ready for the owner's static
+site redeploy.
+
+---
+
+# Agent ID wallet address check — 2026-11-30
+
+Read the official Agent ID registry and VeriAbstain holder check through
+public RPC at finalized BNB Chain block `136602017`, then rechecked its hash.
+The owner-supplied address ending `7fa6` had balance 0 and failed the holder
+check. The known receipt sender ending `3670` had balance 1 and passed.
+The registry's owner lookup for the owner's `veriabstin.ai` token matched
+the receipt sender. Evidence is `RPC_FINALIZED_READ`.
+
+A connected address can be checked directly for Agent ID ownership. The
+existing receipt console does this during **Run integrity check**. A
+connection that exposes only the other wallet cannot establish eligibility
+for the Agentic Wallet. Use the existing public transaction setup in
+Verify Swap when the Agentic Wallet address is unavailable to the site.
+
+---
+
+# Verify Swap workspace — 2026-11-30
+
+Added the approved **Verify swap** page to the static site. It matches the
+user-supplied Agent ID to the sender of their supplied finalized public
+transaction, then remembers the name and address in their browser. On
+later visits it looks for a recent zero-native-value BNB Chain transaction
+with a Binance-Peg USDT debit and a credit of one other ERC-20 token.
+It can also inspect a specific hash. The optional comparison evaluates
+user-supplied spend, token and minimum credit. The page uses public chain
+reads and carries the `RPC_FINALIZED_READ` evidence label.
+
+Ran `node --test tests/js/swap_checker_test.cjs tests/js/mvp_ui_test.cjs`
+(27 passed), JavaScript syntax checks, and `git diff --check`.
+Used public BNB Chain RPC to confirm the Agent ID registry check and browser
+CORS support. In a loopback browser, successfully set up the owner's Agent
+ID from the existing public receipt. Reload restored the selection and
+automatically repeated the recent search. It found no supported swap in
+the last 5,000 finalized blocks. Verified the forget control and checked
+desktop and phone widths for overflow. Positive swap amounts and mismatch
+verdicts were tested with fixtures. No live swap was used for those checks.
+
+Next test with an existing supported USDT swap from the same wallet.
+The new page is local until the owner deploys the static site update.
+
+---
+
+# Wallet-free finalized holder counter — 2026-11-30
+
+Fixed the receipt console's counter startup path. It previously skipped
+the counter read when a browser wallet was absent or on another chain.
+The updated page loads both counters from the same fresh finalized BNB
+Chain block through public RPC, checks the block hash again, and exposes
+the finalized block and a **Refresh counts** control. A failed or
+inconsistent read displays an unavailable status and dashes. A confirmed
+receipt refreshes the public counters.
+
+Ran `node --test tests/js/mvp_ui_test.cjs` (23 passed), the JavaScript
+syntax check and `git diff --check`. Served the static app on loopback and
+verified that the browser showed **1 / 30** and **1 receipt** with the
+wallet disconnected. **Refresh counts** returned the same counts at the
+newer finalized block `136598632` (`RPC_FINALIZED_READ`). The fix is local.
+Next publish through the existing deployment workflow and test one
+independent builder's read-only comparison and receipt walkthrough with
+the existing outreach and wallet approval gates.
+
+---
+
+# First finalized Agent ID receipt and prompt clarification — 2026-11-30
+
+Verified the [first finalized receipt](https://bscscan.com/tx/0x03a733efa8f55ad792a6e6df413e56e193572c8127fe78f1c1037b51ceff7b2d)
+from the owner's previously reported Agentic Wallet ending in `3670`.
+Public BNB Chain RPC returned 1 receipt and 1 unique holder at finalized
+block `136597716`. The first provider returned `-32005` for the event
+log query. The second provider located the event at block `136596820`.
+Reconciled the successful transaction, exact zero-value method, sender,
+digests in the event, first-holder flag and canonical block hashes.
+Evidence is `RPC_FINALIZED_READ`. The prompt change and wallet approval
+sequence remain user-reported.
+
+Updated the generated preview prompt to identify the Binance-returned
+confirmation flag, explain that `false` can lead to direct broadcast,
+and explicitly ask for the Binance-displayed network fee. The existing
+separate App approval requirement and preview-only initial scope still
+apply. Updated the submission packet and walkthrough with the finalized
+receipt. Ran the receipt UI Node tests and JavaScript syntax check. The
+prompt text change is local. Next share the transaction link and use
+the updated answer to project form question 11.
+
+---
+
+# Public compatibility demo checked — 2026-11-30
+
+Opened the public Vercel demo at `/compatibility/index.html` in the browser.
+It displayed the redacted owner comparison, including the unmet fee display
+and App approval checks, and the link to the receipt console. Read the linked
+[Binance Chinese announcement](https://x.com/binancezh/status/2127248393236038018),
+which directs users to the community promotion form and requires both
+campaign hashtags. Checked the official external-signing reference and the
+receipt console instructions for the owner's first recorded assessment.
+Live receipt status was not rechecked in this pass. Next use the public
+demo for the X post and share an on-chain receipt only after finalization.
+
+---
+
 # Hackathon release candidate — 2026-11-27
 
 Prepared the [submission packet](docs/HACKATHON_SUBMISSION.md) with the

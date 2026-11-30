@@ -28,6 +28,11 @@ action. The write request is fixed to BSC mainnet, the deployed contract, exact
 locally generated calldata, and zero native value. MetaMask remains the final
 confirmation boundary.
 
+The receipt and unique-holder counts load from the same finalized BNB Chain
+block through the public RPC. They are available without a connected wallet.
+Use **Refresh counts** to read a newer block. Unavailable or inconsistent
+data displays a dash and a status message.
+
 The console shows the full connected address and offers a selector when the
 wallet exposes multiple accounts. **Disconnect** clears the local selection and
 any prepared receipt in the current tab. It preserves unresolved transactions.
@@ -55,10 +60,13 @@ Agentic Wallet address that Binance has not exposed.
    chat. You can also use an agent already connected through Binance's official
    skill or copy the preview command for the official CLI. Keep VeriAbstain open.
 4. Check the preview for the exact sender, contract, calldata, chain and zero
-   BNB, acceptable gas, and no warnings or unexpected balance, allowance or
-   authority changes. Stop if anything differs, expires, or if
-   `requireConfirmation` is anything other than `true`. The prompt requests a
-   preview first and requires separate approval before Binance App confirmation.
+   BNB, an acceptable Binance-displayed fee, and no warnings or unexpected
+   balance, allowance or authority changes. Binance returns the
+   `requireConfirmation` flag. With `false`, requesting execution can
+   broadcast directly. Stop at preview unless the flag is `true`, every
+   required check passes, and both the preview and the snapshot are fresh.
+   The prompt starts in preview-only mode. The next step requires your
+   explicit approval of the exact preview and subsequent Binance App approval.
    [Binance external signing reference](https://github.com/binance/binance-skills-hub/blob/main/skills/binance-web3/binance-agentic-wallet/references/external-sign.md)
 5. After approving in the Binance App, paste the public transaction hash into
    **Verify finalized receipt**. The page checks it against the original
@@ -66,8 +74,9 @@ Agentic Wallet address that Binance has not exposed.
    wallet activity before preparing another receipt.
 
 Only a successful on-chain call from an Agent ID holder can change the
-contract's unique-holder count. AI Pro execution of this specific call still
-needs a first live pilot.
+contract's unique-holder count. The first holder receipt was finalized on
+BNB Chain. The separate App approval flow still needs a live walkthrough.
+[First finalized receipt](https://bscscan.com/tx/0x03a733efa8f55ad792a6e6df413e56e193572c8127fe78f1c1037b51ceff7b2d)
 
 ## Rebuild pinned configuration
 
@@ -111,3 +120,28 @@ Follow these steps only with approval to update the hosted receipt console.
 
 The receipt attributes two digests to the recording wallet. The console
 includes no backend, account system, credential handling or private uploads.
+
+## Verify a swap
+
+1. Open **Verify swap** from the homepage. If the receipt console exposes
+   your Agent ID wallet on BNB Chain, select **Use connected wallet**.
+   Otherwise paste a finalized BNB Chain transaction your Agent ID wallet
+   sent and select **Use wallet from transaction**. Your first VeriAbstain
+   receipt works. Both paths check the address against the public registry.
+2. The browser saves only the verified holder address on this device.
+   On later visits it looks for a recent supported
+   swap. **Find recent USDT swap** refreshes the search. Older transactions
+   can be checked by pasting their hash or BscScan transaction link.
+3. Review the reported USDT spend, tokens received, token contract, and
+   network fee when available. Open **Compare with approved limits** only
+   to check the reported result against the USDT spend, token contract and
+   minimum output you approved.
+
+The recent search covers the last 5,000 finalized BNB Chain blocks and checks
+at most eight candidate transactions. The first version checks transactions
+sent directly by the matched wallet with zero native value, a Binance-Peg
+USDT debit and a credit in one other ERC-20 token. The report uses
+provider-trusted token events. Original chat approval, centralized orders
+and more complex movement patterns are outside this evidence. **Forget
+saved wallet** clears the stored selection.
+[Token reference](https://github.com/bnb-chain/mpp-sdk) · [ERC-20 specification](https://eips.ethereum.org/EIPS/eip-20)

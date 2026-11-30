@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Read finalized USDT swap movements for your Agent ID wallet on BNB Chain.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://bsc-rpc.publicnode.com; base-uri 'none'; form-action 'none'">
+  <title>Verify Swap | VeriAbstain</title>
+  <link rel="stylesheet" href="/compatibility/styles.css">
+  <link rel="stylesheet" href="/swap/styles.css">
+  <script src="/config.js" defer></script>
+  <script src="/core.js" defer></script>
+  <script src="/swap/checker.js" defer></script>
+  <script src="/swap/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to swap checker</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Veri<span>Abstain</span></span></a>
+      <a class="local-label" href="/#agentic-receipt">Agent ID receipts</a>
+    </div>
+  </header>
+  <main class="shell" id="main">
+    <div class="intro">
+      <h1>Verify swap</h1>
+      <p>See what your Agent ID wallet spent and received on BNB Chain.</p>
+    </div>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="profile-title">
+        <div class="panel-body">
+          <h2 id="profile-title">Your Agent ID wallet</h2>
+          <button class="button primary connected-wallet" id="use-wallet" type="button" hidden>Use connected wallet</button>
+          <form class="swap-form" id="setup">
+            <p class="muted">Paste one finalized transaction your Agent ID wallet sent. A swap or a VeriAbstain receipt works.</p>
+            <label for="setup-hash">Public transaction hash or BscScan link</label>
+            <input id="setup-hash" placeholder="0x…" maxlength="100" autocomplete="off" spellcheck="false" required>
+            <button class="button secondary" id="setup-button" type="submit">Use wallet from transaction</button>
+            <p class="muted">Your selection is saved in this browser.</p>
+          </form>
+          <div class="swap-form" id="saved" hidden>
+            <p id="saved-wallet" class="saved-name"></p>
+            <button class="button primary" id="recent-button" type="button">Find recent USDT swap</button>
+            <form class="swap-form" id="lookup">
+              <label for="lookup-hash">Or check a specific transaction</label>
+              <input id="lookup-hash" placeholder="Hash or BscScan link" maxlength="100" autocomplete="off" spellcheck="false" required>
+              <button class="button secondary" id="lookup-button" type="submit">Check transaction</button>
+            </form>
+            <button class="text-button" id="forget" type="button">Forget saved wallet</button>
+          </div>
+          <p id="status" class="notice" role="status"></p>
+        </div>
+      </section>
+      <section class="panel report-panel" id="report" aria-labelledby="report-title">
+        <div class="report-header">
+          <div>
+            <h2 id="report-title">Swap result</h2>
+            <p class="report-source">BNB Chain · USDT token movements</p>
+          </div>
+          <a id="explorer" class="button secondary swap-explorer" target="_blank" rel="noreferrer" hidden>View transaction</a>
+        </div>
+        <div class="panel-body">
+          <p class="muted" id="report-state" role="status">Choose your Agent ID wallet to check a swap.</p>
+          <div id="observed" hidden>
+            <dl class="swap-amounts">
+              <div><dt>USDT spent</dt><dd id="spent"></dd></div>
+              <div><dt>Tokens received</dt><dd id="received"></dd></div>
+            </dl>
+            <dl class="swap-details">
+              <div><dt>Received token contract</dt><dd><code id="received-token"></code></dd></div>
+              <div><dt>Network fee</dt><dd id="network-fee"></dd></div>
+              <div><dt>Finalized transaction block</dt><dd id="swap-block"></dd></div>
+            </dl>
+            <p class="report-note">These are movements reported by the transaction’s token events. Your original approval is known only if you enter its limits.</p>
+            <details class="compare-details" id="compare-section">
+              <summary>Compare with approved limits</summary>
+              <form class="swap-form" id="compare">
+                <label for="approved-spend">Approved USDT amount</label>
+                <input id="approved-spend" inputmode="decimal" placeholder="10" maxlength="80" required>
+                <label for="approved-token">Approved token contract address</label>
+                <input id="approved-token" placeholder="0x…" maxlength="42" spellcheck="false" required>
+                <label for="approved-minimum">Approved minimum tokens, if any</label>
+                <input id="approved-minimum" inputmode="decimal" placeholder="Optional" maxlength="80">
+                <button class="button secondary" type="submit">Compare</button>
+              </form>
+              <p class="report-note" id="comparison" role="status"></p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

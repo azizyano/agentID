@@ -159,6 +159,9 @@ h1 em { color: var(--mint); font-style: normal; font-weight: 470; }
 .metric-row { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 15px 0; color: var(--muted); font-size: .78rem; }
 .metric-row strong { color: var(--ink); font-size: .78rem; }
 .text-link { display: block; margin-top: 14px; color: var(--mint); font-size: .8rem; font-weight: 750; }
+.counter-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; color: var(--muted); font-size: .875rem; }
+.counter-actions .text-link { margin: 0; padding: .35rem 0; background: none; border: 0; cursor: pointer; }
+.counter-actions .text-link:disabled { opacity: .6; cursor: wait; }
 
 .proof-card { overflow: hidden; }
 .proof-topbar { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid var(--line); padding: 0 25px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .68rem; letter-spacing: .08em; }
@@ -223,7 +226,7 @@ footer a { color: var(--muted); }
   .hero-visual { min-height: 390px; }
   .console-grid, .trust-section { grid-template-columns: 1fr; }
   .network-card { display: grid; grid-template-columns: 180px 1fr; align-items: center; column-gap: 30px; }
-  .network-card .card-kicker, .network-card .text-link { grid-column: 1 / -1; }
+  .network-card .card-kicker, .network-card .text-link, .network-card .counter-actions { grid-column: 1 / -1; }
   .progress-orb { grid-row: span 3; }
   .network-card h3, .network-card > p { text-align: left; }
   .proof-body { grid-template-columns: 1fr; }

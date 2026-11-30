@@ -11,6 +11,7 @@
   ]);
   const pendingKey = 'veriabstain.pendingReceipt';
   const disconnectKey = 'veriabstain.walletDisconnected';
+  const swapWalletKey = 'veriabstain.swapWalletHandoff';
   const maxSnapshotAge = 300;
   const maxGasEstimate = 300_000n;
   const weiPerBnb = 10n ** 18n;
@@ -22,6 +23,7 @@
   const state = {account: null, accounts: [], chainId: null, plan: null, busy: false, disconnected: false};
   let agenticPlan = null;
   let agenticBusy = false;
+  let counterRead = 0;
 
   const elements = {
     headerWallet: $('header-wallet'),
@@ -38,6 +40,8 @@
     unique: $('unique-count'),
     receipts: $('receipt-count'),
     progress: $('progress-orb'),
+    counterStatus: $('counter-status'),
+    refreshCounters: $('refresh-counters'),
     digestPanel: $('digest-panel'),
     evidence: $('evidence-digest'),
     assessment: $('assessment-digest'),
@@ -174,23 +178,40 @@
     }
   }
 
-  async function readCounters(request = rpc, blockTag = 'latest') {
-    if (request === rpc && (!provider?.request || state.chainId !== cfg.chainIdHex)) return;
+  async function readCounters() {
+    const read = ++counterRead;
+    elements.refreshCounters.disabled = true;
+    elements.counterStatus.textContent = 'Reading finalized counts…';
     try {
-      const [receipts, unique] = await Promise.all([
-        ethCall(cfg.contractAddress, cfg.selectors['receiptCount()'], blockTag, undefined, request),
-        ethCall(cfg.contractAddress, cfg.selectors['uniqueAgentCount()'], blockTag, undefined, request),
+      const [chainId, block] = await Promise.all([
+        publicRead('eth_chainId'),
+        publicRead('eth_getBlockByNumber', ['finalized', false]),
       ]);
+      if (chainId !== cfg.chainIdHex) throw new Error('Unexpected counter network');
+      checkFreshBlock(block);
+      const [receipts, unique] = await Promise.all([
+        ethCall(cfg.contractAddress, cfg.selectors['receiptCount()'], block.number, undefined, publicRead),
+        ethCall(cfg.contractAddress, cfg.selectors['uniqueAgentCount()'], block.number, undefined, publicRead),
+      ]);
+      await checkCanonical(block, publicRead);
+      checkFreshBlock(block);
       const receiptCount = core.decodeUint(receipts);
       const uniqueCount = core.decodeUint(unique);
       if (uniqueCount > receiptCount) throw new Error('Malformed counters');
+      if (read !== counterRead) return;
       elements.receipts.textContent = receiptCount.toString();
       elements.unique.textContent = uniqueCount.toString();
       const progress = Math.min(Number(uniqueCount), cfg.targetUniqueAgents) / cfg.targetUniqueAgents * 360;
       elements.progress.style.setProperty('--progress', `${progress}deg`);
+      elements.counterStatus.textContent = `Finalized block ${BigInt(block.number).toLocaleString()}`;
     } catch {
+      if (read !== counterRead) return;
       elements.receipts.textContent = '—';
       elements.unique.textContent = '—';
+      elements.progress.style.setProperty('--progress', '0deg');
+      elements.counterStatus.textContent = 'Finalized counts unavailable.';
+    } finally {
+      if (read === counterRead) elements.refreshCounters.disabled = false;
     }
   }
 
@@ -238,7 +259,6 @@
       } else {
         setMessage('Confirm this is your Agent ID address, then run the integrity check.');
       }
-      await readCounters();
     } catch (error) {
       setMessage(error?.code === 4001 ? 'Wallet connection was declined.' : 'Wallet connection failed. No transaction was sent.', 'error');
     } finally {
@@ -273,7 +293,6 @@
       state.chainId = await rpc('eth_chainId');
       resetChecks();
       setMessage(state.chainId === cfg.chainIdHex ? 'BNB Chain selected. Run the integrity check.' : 'BNB Chain was not selected.');
-      await readCounters();
     } catch (error) {
       setMessage(error?.code === 4001 ? 'Network switch was declined.' : 'Could not switch network automatically. Select BNB Smart Chain in your wallet.', 'error');
     } finally {
@@ -505,7 +524,8 @@
       `The expected ABI arguments are evidenceDigest = ${plan.evidenceDigest} and assessmentDigest = ${plan.assessmentDigest}. Native value is 0 wei. Network gas is the only expected asset cost. Use this exact preview command.`,
       command,
       `VeriAbstain estimated ${feeBnb} BNB in network gas from the exact call and the BNB Chain RPC gas price. Label this as an independent estimate. It is neither a Binance quote nor a fee cap.`,
-      `The VeriAbstain snapshot expires at Unix time ${expiresAt} (seconds). Show me the sender, chain, target, calldata, native value, estimated fee, simulation, risk findings, and balance, allowance and authority changes. Stop if data is missing, fields differ, either the snapshot or Binance preview has expired, a warning is present, assets change beyond gas, or requireConfirmation is not exactly true.`,
+      `The VeriAbstain snapshot expires at Unix time ${expiresAt} (seconds). Show me the sender, chain, target, calldata, native value, Binance's displayed fee estimate, simulation, risk findings, balance, allowance and authority changes, and Binance's requireConfirmation flag. Stop if required data is missing, fields differ, either the snapshot or Binance preview has expired, a warning is present, or assets change beyond gas.`,
+      'Report requireConfirmation exactly as Binance returned it. This workflow requires a separate Binance App approval. If requireConfirmation is not exactly true, stop at preview and explain that the required App approval path is unavailable. A false flag means execution can broadcast directly.',
       'Wait for my separate explicit approval of this exact preview. Only then may you request confirmation in the Binance App for the same fresh preview. Do not sign a message, grant an approval, transfer assets, change settings, substitute another call or retry automatically.',
       'If submitted, return the public transaction hash so I can verify it in VeriAbstain. If the outcome is unknown, check wallet activity before considering another receipt.',
     ].join('\n\n');
@@ -549,7 +569,6 @@
       elements.agenticPrompt.value = formatAgenticPrompt(plan, elements.agenticCommand.value, feeBnb);
       elements.agenticOutput.hidden = false;
       agenticStatus('Receipt preview prompt ready. Paste it into your Binance AI Pro chat.', 'success');
-      await readCounters(publicRead, plan.block.number);
     } catch (error) {
       agenticStatus(error?.message || 'Could not prepare the receipt.', 'error');
     } finally {
@@ -591,7 +610,7 @@
       if (!receipt) return agenticStatus('The transaction is not finalized yet. Check the same hash again.');
       if (receipt.status !== '0x1') return agenticStatus('The transaction reverted and did not record a receipt.', 'error');
       agenticStatus(`Receipt confirmed at finalized block ${BigInt(receipt.blockNumber).toLocaleString()}.`, 'success');
-      await readCounters(publicRead, receipt.blockNumber);
+      await readCounters();
     } catch (error) {
       agenticStatus(error?.message || 'Could not verify the receipt.', 'error');
     } finally {
@@ -646,6 +665,7 @@
   }
 
   async function bootstrap() {
+    void readCounters();
     try {
       state.disconnected = globalThis.sessionStorage?.getItem(disconnectKey) === '1';
     } catch {
@@ -661,7 +681,6 @@
     try {
       state.chainId = await rpc('eth_chainId');
       if (!state.disconnected) applyAccounts(await rpc('eth_accounts'));
-      await readCounters();
       if (state.account && state.chainId === cfg.chainIdHex) {
         setMessage(hasPending() ? 'Check your previous wallet request before recording another receipt.' :
           'Wallet already connected. Run the finalized integrity check.');
@@ -677,18 +696,13 @@
       applyAccounts(accounts);
       setMessage(state.account ? 'Account changed. Run a new integrity check.' : 'Wallet disconnected.');
       renderConnection();
-      readCounters();
     });
     provider.on?.('chainChanged', chainId => {
       state.chainId = chainId;
       resetChecks();
-      if (state.disconnected) {
-        readCounters();
-        return;
-      }
+      if (state.disconnected) return;
       setMessage(chainId === cfg.chainIdHex ? 'BNB Chain selected. Run a new integrity check.' : 'Select BNB Smart Chain mainnet to continue.');
       renderConnection();
-      readCounters();
     });
   }
 
@@ -696,6 +710,18 @@
   elements.accountSelect.addEventListener('change', selectAccount);
   elements.primary.addEventListener('click', auditAction);
   elements.record.addEventListener('click', recordProof);
+  $('verify-swap-link').addEventListener('click', () => {
+    try {
+      if (!state.disconnected && state.account && state.chainId === cfg.chainIdHex) {
+        globalThis.sessionStorage?.setItem(swapWalletKey, state.account);
+      } else {
+        globalThis.sessionStorage?.removeItem(swapWalletKey);
+      }
+    } catch {
+      // Verify Swap also supports setup from a public transaction.
+    }
+  });
+  elements.refreshCounters.addEventListener('click', readCounters);
   elements.agenticForm.addEventListener('submit', prepareAgenticReceipt);
   elements.agenticAddress.addEventListener('input', resetAgenticPlan);
   elements.agenticCopyNamePrompt.addEventListener('click', () => copyAgenticText(elements.agenticNamePrompt, 'address prompt'));

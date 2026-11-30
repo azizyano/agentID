@@ -35,10 +35,9 @@ VeriAbstain’s receipt contract checks the official Agent ID registry at
 recording time and rejects callers without an Agent ID. When a valid holder
 records a receipt, the contract associates their wallet with two content
 digests and counts the holder once. Anyone can inspect the compatibility
-report before connecting a wallet. The AI Pro pilot reached simulation and
-stopped because the preview omitted a displayed fee and reported
-`requireConfirmation: false`; the first finalized holder receipt is still
-pending.
+report before connecting a wallet. The contract recorded its first finalized
+holder receipt on BNB Smart Chain.
+[Receipt](https://bscscan.com/tx/0x03a733efa8f55ad792a6e6df413e56e193572c8127fe78f1c1037b51ceff7b2d)
 
 **7. Primary Agent ID use cases**
 
@@ -59,10 +58,12 @@ This is the project’s receipt contract. There is no project token.
 [VeriAbstainEvidenceRegistry source](https://bscscan.com/address/0x8ACF294c769e25dAb44aCbEb83fc401cA0702388#code)
 
 **11. Completed Agent ID integration with on-chain interactions?**  
-**No** as of the latest finalized read. The Agent ID check is in the deployed
-contract. At block `136057025` on 27 November 2026 at 14:46:33 UTC, the
-contract reported **0 receipts and 0 unique holders** (`RPC_FINALIZED_READ`).
-Answer **Yes** only when a real Agent ID holder interaction is confirmed.
+**Yes.** The deployed contract recorded a successful holder receipt at
+block `136596820`. At finalized block `136597716`, it reported **1 receipt
+and 1 unique holder** (`RPC_FINALIZED_READ`). The wallet approval path is
+user-reported.
+[First finalized receipt](https://bscscan.com/tx/0x03a733efa8f55ad792a6e6df413e56e193572c8127fe78f1c1037b51ceff7b2d)
+
 The Innovation Award has a separate requirement of 30 distinct Agent ID
 addresses interacting with the participating contract during the submission
 window. [Official award rules](https://www.binance.com/en/support/announcement/detail/95f5dbe0ea674a48a739b59e046648bf)
@@ -85,7 +86,7 @@ Record and upload the walkthrough below. Paste the viewable video link.
 | 0–10s | Open the compatibility demo. | “VeriAbstain helps builders diagnose why an Agentic Wallet action stopped.” |
 | 10–25s | Highlight Before and After, then Developer Mode and Simulation. | “In our saved pilot, the first attempt stopped before preview. The later attempt had Developer Mode enabled and simulated successfully.” |
 | 25–40s | Highlight fee, App approval and exact calldata. Select Download Markdown. | “The wallet displayed no fee and reported no separate App confirmation. The exact calldata is still unknown. The report preserves those distinctions and can be shared without the raw inputs.” |
-| 40–54s | Open the receipt console and show its Agent ID path and public contract link. | “The BNB Chain contract checks the official Agent ID registry at recording time. A receipt attributes two digests to the recording wallet. This pilot stopped at preview.” |
+| 40–54s | Open the first finalized receipt on BscScan. | “A later transaction recorded an assessment from an Agent ID holder. The contract binds two digests to the recording wallet and counts each holder once.” |
 | 54–60s | Return to the report, with the project URL visible. | “Open the saved comparison in your browser. Builders can also run their own cases locally.” |
 
 ## Publish the demo using the existing Vercel project

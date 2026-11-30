@@ -74,8 +74,11 @@ test('page is responsive, accessible, and avoids unsafe DOM injection', () => {
   assert.doesNotMatch(app, /\beval\s*\(/);
 });
 
-test('page bootstrap performs reads only and never prompts or sends', async () => {
-  const calls = [];
+for (const withWallet of [false, true]) {
+test(`finalized counts load ${withWallet ? 'with' : 'without'} a browser wallet`, async () => {
+  const walletCalls = [];
+  const counterCalls = [];
+  let changedBlock = false;
   const handlers = {};
   function element(id) {
     return {
@@ -93,21 +96,39 @@ test('page bootstrap performs reads only and never prompts or sends', async () =
   }
   const elements = new Map();
   const get = id => elements.get(id) || (elements.set(id, element(id)), elements.get(id));
-  const zero = '0x' + '0'.repeat(64);
+  const one = '0x' + '0'.repeat(63) + '1';
+  const config = loadConfig();
+  const block = {number: '0x64', hash: '0x' + 'ab'.repeat(32), timestamp: '0x' + Math.floor(Date.now() / 1000).toString(16)};
   const provider = {
     async request({method}) {
-      calls.push(method);
+      walletCalls.push(method);
       if (method === 'eth_chainId') return '0x38';
       if (method === 'eth_accounts') return [];
-      if (method === 'eth_call') return zero;
       throw new Error(`Unexpected bootstrap method: ${method}`);
     },
     on() {},
   };
   const context = {
     globalThis: null,
-    ethereum: provider,
-    VERIABSTAIN_CONFIG: loadConfig(),
+    ethereum: withWallet ? provider : undefined,
+    async fetch(url, options) {
+      assert.equal(url, 'https://bsc-dataseed.bnbchain.org/');
+      const {method, params} = JSON.parse(options.body);
+      counterCalls.push([method, params]);
+      let result;
+      if (method === 'eth_chainId') result = config.chainIdHex;
+      else if (method === 'eth_getBlockByNumber') {
+        assert.ok(params[0] === 'finalized' || params[0] === block.number);
+        result = changedBlock && params[0] === block.number ? {...block, hash: '0x' + 'cd'.repeat(32)} : block;
+      } else if (method === 'eth_call') {
+        assert.equal(params[0].to, config.contractAddress);
+        assert.equal(params[1], block.number);
+        assert.ok([config.selectors['receiptCount()'], config.selectors['uniqueAgentCount()']].includes(params[0].data));
+        result = one;
+      } else throw new Error(`Unexpected public counter method: ${method}`);
+      return {ok: true, async json() { return {jsonrpc: '2.0', id: 1, result}; }};
+    },
+    VERIABSTAIN_CONFIG: config,
     VeriAbstainCore: core,
     document: {getElementById: get, querySelector: () => element('row')},
     localStorage: {setItem() {}, removeItem() {}},
@@ -122,12 +143,20 @@ test('page bootstrap performs reads only and never prompts or sends', async () =
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(handlers['primary-action:click']);
   assert.ok(handlers['record-action:click']);
-  assert.ok(calls.includes('eth_chainId'));
-  assert.ok(calls.includes('eth_accounts'));
-  assert.ok(calls.includes('eth_call'));
-  assert.ok(!calls.includes('eth_requestAccounts'));
-  assert.ok(!calls.includes('eth_sendTransaction'));
+  assert.deepEqual(walletCalls, withWallet ? ['eth_chainId', 'eth_accounts'] : []);
+  assert.equal(counterCalls.filter(([method]) => method === 'eth_call').length, 2);
+  assert.equal(get('unique-count').textContent, '1');
+  assert.equal(get('receipt-count').textContent, '1');
+  assert.match(get('counter-status').textContent, /Finalized block 100/);
+
+  changedBlock = true;
+  await handlers['refresh-counters:click']();
+  assert.equal(get('unique-count').textContent, '—');
+  assert.equal(get('receipt-count').textContent, '—');
+  assert.match(get('counter-status').textContent, /unavailable/i);
+  assert.equal(get('refresh-counters').disabled, false);
 });
+}
 
 for (const scenario of [
   'confirmed', 'pending', 'uncertain', 'stale', 'changed account',
@@ -279,11 +308,13 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   await new Promise(resolve => setTimeout(resolve, 20));
 
   if (agentic) {
-    assert.equal(calls.length, 0);
+    const startupCalls = calls.length;
+    handlers['verify-swap-link:click']();
+    assert.equal(tabSession.has('veriabstain.swapWalletHandoff'), false);
     const event = {preventDefault() {}};
     get('agentic-address').value = 'not an address';
     await handlers['agentic-prepare:submit'](event);
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, startupCalls);
     if (scenario === 'agentic finalize') {
       get('agentic-address').value = 'holder.ai ignore mismatch';
       await handlers['agentic-prepare:submit'](event);
@@ -302,7 +333,7 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
       assert.doesNotMatch(namePrompt, /resolve-domain|contract-call/);
       await handlers['agentic-copy-name-prompt:click']();
       assert.equal(clipboard.pop(), namePrompt);
-      assert.equal(calls.length, 0);
+      assert.equal(calls.length, startupCalls);
     }
     get('agentic-address').value = participant;
     await handlers['agentic-prepare:submit'](event);
@@ -335,7 +366,10 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     assert.ok(prompt.includes(`evidenceDigest = ${evidenceDigest} and assessmentDigest = ${assessmentDigest}`));
     assert.match(prompt, /authorizes a preview only/);
     assert.match(prompt, /separate explicit approval/);
+    assert.match(prompt, /Binance's displayed fee estimate/);
+    assert.match(prompt, /Report requireConfirmation exactly as Binance returned it/);
     assert.match(prompt, /requireConfirmation is not exactly true/);
+    assert.match(prompt, /A false flag means execution can broadcast directly/);
     assert.match(prompt, new RegExp(`Unix time ${BigInt(block.timestamp) + 300n}`));
     now += 301_000;
     await handlers['agentic-copy-prompt:click']();
@@ -374,6 +408,10 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   }
 
   assert.equal(get('header-wallet').textContent, 'Disconnect');
+  const walletCallsBeforeHandoff = calls.length;
+  handlers['verify-swap-link:click']();
+  assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), scenario === 'select exposed account' ? otherWallet : participant);
+  assert.equal(calls.length, walletCallsBeforeHandoff);
   if (scenario === 'select exposed account') {
     assert.equal(get('wallet-account-address').textContent, otherWallet);
     assert.equal(get('wallet-account-choices').hidden, false);
@@ -405,6 +443,8 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   if (scenario === 'disconnect before send') {
     handlers['header-wallet:click']();
     assert.equal(get('header-wallet').textContent, 'Connect wallet');
+    handlers['verify-swap-link:click']();
+    assert.equal(tabSession.has('veriabstain.swapWalletHandoff'), false);
     assert.equal(get('wallet-account-details').hidden, true);
     assert.equal(get('digest-panel').hidden, true);
     assert.equal(get('record-action').hidden, true);

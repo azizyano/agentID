@@ -98,14 +98,25 @@ compatibility tester.
 
 The published console prepares and simulates an Agent ID–gated receipt call.
 The contract checks the sender's Agent ID and records two digests to attribute
-an evidence review. The first live holder receipt is pending. This workflow
-supplies the first compatibility case. Any future reviewer attribution is
-optional for people running the compatibility check.
+an evidence review. The first live holder receipt was finalized on BNB Chain.
+The approval path remains user-reported. This workflow supplies the first
+compatibility case. Anyone can run the compatibility check.
+[First finalized receipt](https://bscscan.com/tx/0x03a733efa8f55ad792a6e6df413e56e193572c8127fe78f1c1037b51ceff7b2d)
 
 [Existing web console](https://agentid-web.vercel.app/) · [Web console guide](apps/web/README.md) · [Contract source on BscScan](https://bscscan.com/address/0x8ACF294c769e25dAb44aCbEb83fc401cA0702388#code) · [Finalized deployment evidence](artifacts/mvp/deployment-confirmed.json)
 
 The Innovation Award has a separate on-chain participation threshold. Local
 diagnostics and fixtures produce no qualifying interaction. [Hackathon rules](https://www.binance.com/en/support/announcement/detail/95f5dbe0ea674a48a739b59e046648bf)
+
+## Verify a USDT swap
+
+Select **Verify swap** on the homepage. Use the wallet already exposed to
+the receipt console, or paste a finalized public transaction from your
+Agent ID wallet. A VeriAbstain receipt works for one-time setup.
+The browser remembers the wallet and looks for a recent
+supported BNB Chain swap on your next visit. You can also enter a specific
+hash. Add approved amounts and token contract only when you want an
+independent comparison against what you approved. [Swap check guide](apps/web/README.md#verify-a-swap)
 
 ## Test the existing components
 
