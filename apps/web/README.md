@@ -25,22 +25,25 @@ The report test checks that it matches the local checker.
 The page makes only read-only wallet-provider calls on startup. Connecting,
 switching networks, and recording a receipt each require an explicit user
 action. The write request is fixed to BSC mainnet, the deployed contract, exact
-locally generated calldata, and zero native value. MetaMask remains the final
-confirmation boundary.
+locally generated calldata, and zero native value. The selected wallet handles
+transaction confirmation.
 
 The receipt and unique-holder counts load from the same finalized BNB Chain
 block through the public RPC. They are available without a connected wallet.
 Use **Refresh counts** to read a newer block. Unavailable or inconsistent
 data displays a dash and a status message.
 
-The console shows the full connected address and offers a selector when the
-wallet exposes multiple accounts. **Disconnect** clears the local selection and
+When both Binance Wallet and MetaMask are detected, choose a provider next
+to **Connect wallet**. The console uses EIP-6963 announcements and injected
+providers. It shows the selected provider and the full address returned by
+that wallet, with a selector when the wallet exposes multiple accounts.
+**Disconnect** clears the local address selection and
 any prepared receipt in the current tab. It preserves unresolved transactions.
 To end the wallet's site permission, use the wallet's connected-sites settings.
-If Binance exposes only your regular wallet, the console cannot select an
-Agentic Wallet address that Binance has not exposed.
-**Run integrity check** checks the selected address itself. The deployed
-receipt contract checks the sender's Agent ID balance on BNB Chain.
+An Agent ID claim creates or binds a separate Agentic Wallet. **Run integrity
+check** checks the selected address's registry balance on BNB Chain. The
+deployed receipt contract applies the same requirement to the sender.
+[Binance claim flow](https://web3.binance.com/en/dev-docs/products/agentic-wallet/ai-pro#came-from-the-agent-id-campaign)
 
 ## Binance Agentic Wallet
 
@@ -51,9 +54,11 @@ receipt contract checks the sender's Agent ID balance on BNB Chain.
 2. In VeriAbstain, select **Use your Agent ID**, then **Prepare prompt**.
    The selected connected address is used automatically. If your Agent ID
    is held in a separate wallet, select **Use a different Agentic Wallet**
-   and enter its public BSC address or `.ai` name. **Copy address prompt**
-   asks AI Pro to match the name to your signed-in wallet and return its
-   BSC address. Paste that address and select **Prepare prompt** again.
+   and enter its public BSC address. If you need the address, use **Find my
+   Agentic Wallet address**, or enter a `.ai` name to require a name match.
+   **Copy address prompt** asks AI Pro to check your claim in the signed-in
+   wallet and return its public BSC address. Paste that address and select
+   **Prepare prompt** again.
    The browser checks the deployed contract, registry and holder eligibility
    through BNB Chain RPC, and simulates the exact zero-value call. It also
    shows an independent network fee estimate for that call using the current

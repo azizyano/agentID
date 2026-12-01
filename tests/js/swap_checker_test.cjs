@@ -113,7 +113,7 @@ test('additional token movements remain out of scope and empty history asks for 
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function swapPage({accounts, saved, handoff, disconnected, verify = async sender => ({sender})}) {
+function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, verify = async sender => ({sender})}) {
   const elements = new Map();
   const events = {};
   const walletCalls = [];
@@ -123,6 +123,7 @@ function swapPage({accounts, saved, handoff, disconnected, verify = async sender
   const session = new Map();
   if (handoff) session.set('veriabstain.swapWalletHandoff', handoff);
   if (disconnected) session.set('veriabstain.walletDisconnected', '1');
+  if (otherBrowserWallet) session.set('veriabstain.walletProvider', 'binance-wallet');
   const get = id => {
     if (!elements.has(id)) elements.set(id, {
       hidden: false, dataset: {}, textContent: '',
@@ -148,8 +149,16 @@ function swapPage({accounts, saved, handoff, disconnected, verify = async sender
     localStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)},
     sessionStorage: {getItem: key => session.get(key) ?? null, removeItem: key => session.delete(key)},
   };
-  const file = path.join(__dirname, '../../apps/web/dist/swap/app.js');
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), context);
+  if (otherBrowserWallet) {
+    context.binancew3w = {ethereum: context.ethereum};
+    context.ethereum = {async request({method}) {
+      walletCalls.push(`other:${method}`);
+      return [otherBrowserWallet];
+    }};
+  }
+  const dist = path.join(__dirname, '../../apps/web/dist');
+  vm.runInNewContext(fs.readFileSync(path.join(dist, 'wallet-provider.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(dist, 'swap/app.js'), 'utf8'), context);
   return {get, events, walletCalls, checks, storage};
 }
 
@@ -185,6 +194,14 @@ test('a non-holder leaves the fallback available and a locally disconnected wall
   assert.deepEqual(disconnected.walletCalls, []);
   assert.deepEqual(disconnected.checks, [address('9')]);
   assert.match(disconnected.get('saved-wallet').textContent, /Saved wallet/);
+});
+
+test('Verify Swap reads the selected Binance provider after leaving the receipt console', async () => {
+  const ui = swapPage({accounts: [address('0'), wallet], otherBrowserWallet: address('9')});
+  await flush();
+  assert.deepEqual(ui.walletCalls, ['eth_accounts']);
+  assert.deepEqual(ui.checks, [wallet]);
+  assert.ok(ui.get('saved-wallet').textContent.endsWith(core.shorten(wallet)));
 });
 
 test('a slow holder check from the old wallet cannot replace the current account', async () => {

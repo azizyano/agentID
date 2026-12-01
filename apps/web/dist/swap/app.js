@@ -4,7 +4,7 @@
   const swap = globalThis.VeriAbstainSwap;
   const cfg = globalThis.VERIABSTAIN_CONFIG;
   const core = globalThis.VeriAbstainCore;
-  const provider = globalThis.ethereum;
+  const {discover, exposedAddresses} = globalThis.VeriAbstainWalletProvider;
   const $ = id => document.getElementById(id);
   const storageKey = 'veriabstain.ownSwapAgent';
   const swapWalletKey = 'veriabstain.swapWalletHandoff';
@@ -142,9 +142,7 @@
   }
 
   function applyWalletAccounts(accounts, preferred = null) {
-    const exposed = Array.isArray(accounts)
-      ? accounts.filter(address => typeof address === 'string' && addressPattern.test(address)).map(address => address.toLowerCase())
-      : [];
+    const exposed = exposedAddresses(accounts);
     const candidate = exposed.includes(preferred) ? preferred : exposed[0] ?? null;
     if (candidate === connectedAddress) return;
     connectedAddress = candidate;
@@ -229,22 +227,40 @@
     // The address can also be taken from a public receipt.
   }
   displayProfile();
-  if (!provider?.request || explicitlyDisconnected) {
+  if (explicitlyDisconnected) {
     void applyWalletAccounts([]);
     return;
   }
 
-  let accountEventSeen = false;
-  function updateWallet(accounts) {
-    accountEventSeen = true;
-    void applyWalletAccounts(accounts);
+  let activeWallet = null;
+  let ready = false;
+  const wallets = discover(choices => {
+    if (ready) loadWallet(choices);
+  });
+
+  function loadWallet(choices) {
+    if (activeWallet) return;
+    const choice = wallets.selected(choices);
+    if (!choice) {
+      void applyWalletAccounts([]);
+      return;
+    }
+    activeWallet = choice.provider;
+    let accountEventSeen = false;
+    function updateWallet(accounts) {
+      accountEventSeen = true;
+      void applyWalletAccounts(accounts);
+    }
+    activeWallet.on?.('accountsChanged', updateWallet);
+    activeWallet.on?.('disconnect', () => updateWallet([]));
+    void Promise.resolve()
+      .then(() => activeWallet.request({method: 'eth_accounts'}))
+      .then(
+        accounts => { if (!accountEventSeen) return applyWalletAccounts(accounts, preferred); },
+        () => { if (!accountEventSeen) return applyWalletAccounts([]); },
+      );
   }
-  provider.on?.('accountsChanged', updateWallet);
-  provider.on?.('disconnect', () => updateWallet([]));
-  void Promise.resolve()
-    .then(() => provider.request({method: 'eth_accounts'}))
-    .then(
-      accounts => { if (!accountEventSeen) return applyWalletAccounts(accounts, preferred); },
-      () => { if (!accountEventSeen) return applyWalletAccounts([]); },
-    );
+  const choices = wallets.refresh();
+  ready = true;
+  loadWallet(choices);
 })();

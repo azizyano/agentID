@@ -1,3 +1,55 @@
+# Project completeness review — 2026-12-01
+
+Compared the original master brief, active specification, build plan and
+submission packet with the local tools and the public website. The scoped
+compatibility checker, diagnostic, Markdown export, local case import,
+and before-and-after replay are implemented. The public Vercel demo loaded
+the saved comparison and enabled the download button. The browser session
+did not confirm completion of that download. The latest wallet selector
+is local. Verify Swap's positive result remains covered by fixtures.
+
+Ran `python -m pytest -q` in the project virtual environment with local
+loopback access (656 passed, one dependency deprecation warning). Ran all
+standalone JavaScript tests with `node --test` (54 passed). The funding
+driver takes generated fixture paths and ran through pytest. The three
+compatibility CLI examples replayed as one `PREVIEW_MATCHED` and two
+`INCOMPATIBLE` outcomes. `git diff --check` passed.
+
+The live console displayed 1 receipt and 1 unique holder at finalized block
+`136834752`. The independent builder pilot and installed-wallet walkthrough
+remain open. The submission packet exists, with final video and submission
+status unconfirmed. Next build-plan step is the approved-scope builder pilot
+with permission for outreach. Publishing the wallet fix and increasing the
+genuine holder count are separate release and participation work.
+
+---
+
+# Explicit browser wallet selection — 2026-12-01
+
+The receipt console discovers EIP-6963 wallet providers and supports Binance's
+injected browser provider, with legacy injection fallback. If several wallets
+are available, the user can choose which one returns the public address. The
+console displays that provider and the full exposed address. Verify Swap reads
+the same provider when it can restore the selection and rechecks the address.
+
+Binance's [claim instructions](https://web3.binance.com/en/dev-docs/products/agentic-wallet/ai-pro#came-from-the-agent-id-campaign)
+describe creating or binding a separate Agentic Wallet during the claim.
+Binance's [claim status command](https://github.com/binance/binance-skills-hub/blob/main/skills/binance-web3/binance-agentic-wallet/references/agent-id-claim-status.md)
+reads the signed-in session. The receipt's on-chain eligibility checks the
+sender balance in the official Agent ID registry. The new address lookup
+prompt uses the official claim status and address tools without requiring a
+`.ai` name or registering a wallet session with VeriAbstain.
+
+Ran `node --test --test-reporter=dot tests/js/mvp_ui_test.cjs tests/js/swap_checker_test.cjs`
+(36 passed), JavaScript syntax checks for the three changed scripts, and
+`git diff --check`. Fixtures covered competing providers, explicit Binance
+selection and same-provider Swap handoff. The hosted page still served the
+previous UI. Local browser preview timed out on loopback. No installed wallet
+was connected and no transaction was submitted. Next action is the owner's
+redeploy and read-only wallet connection check.
+
+---
+
 # Connected wallet for receipt prompts — 2026-12-01
 
 The receipt console automatically uses the public address already shared by

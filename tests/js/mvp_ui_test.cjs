@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..', '..');
 const dist = path.join(root, 'apps', 'web', 'dist');
 const ethers = require(path.join(root, 'verification', 'wallet-tests', 'node_modules', 'ethers'));
 const core = require(path.join(dist, 'core.js'));
+const walletProviderSource = fs.readFileSync(path.join(dist, 'wallet-provider.js'), 'utf8');
 
 function loadConfig() {
   const context = {};
@@ -139,6 +140,7 @@ test(`finalized counts load ${withWallet ? 'with' : 'without'} a browser wallet`
     BigInt,
   };
   context.globalThis = context;
+  vm.runInNewContext(walletProviderSource, context);
   vm.runInNewContext(fs.readFileSync(path.join(dist, 'app.js'), 'utf8'), context);
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(handlers['primary-action:click']);
@@ -164,6 +166,7 @@ for (const scenario of [
   'select exposed account', 'disconnect before send',
   'agentic finalize', 'agentic wrong transaction', 'agentic non-holder', 'agentic wrong chain', 'agentic invalid gas price',
   'agentic connected holder', 'agentic connected non-holder', 'agentic connected changes account',
+  'choose Binance provider',
 ]) {
 test(`receipt records reviewed calldata and handles ${scenario} safely`, async () => {
   const config = loadConfig();
@@ -174,6 +177,8 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   const calls = [];
   const handlers = {};
   const walletEvents = {};
+  const windowEvents = {};
+  const otherProviderCalls = [];
   const rows = new Map();
   function element(id) {
     return {
@@ -269,9 +274,27 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     },
     on(name, handler) { walletEvents[name] = handler; },
   };
+  const multiWallet = scenario === 'choose Binance provider';
+  const metaMask = {
+    isMetaMask: true,
+    async request({method}) {
+      otherProviderCalls.push(method);
+      return [otherWallet];
+    },
+  };
   const context = {
     globalThis: null,
-    ethereum: !agentic || agenticConnected ? provider : undefined,
+    ethereum: multiWallet ? metaMask : !agentic || agenticConnected ? provider : undefined,
+    binancew3w: multiWallet ? {ethereum: provider} : undefined,
+    addEventListener(name, handler) { windowEvents[name] = handler; },
+    dispatchEvent(event) {
+      if (multiWallet && event.type === 'eip6963:requestProvider') {
+        windowEvents['eip6963:announceProvider']({detail: {
+          info: {uuid: 'metamask', rdns: 'io.metamask', name: 'MetaMask'}, provider: metaMask,
+        }});
+      }
+    },
+    Event: class { constructor(type) { this.type = type; } },
     async fetch(url, options) {
       assert.equal(url, 'https://bsc-dataseed.bnbchain.org/');
       assert.equal(options.credentials, 'omit');
@@ -317,8 +340,27 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   };
   context.globalThis = context;
   const appSource = fs.readFileSync(path.join(dist, 'app.js'), 'utf8');
+  vm.runInNewContext(walletProviderSource, context);
   vm.runInNewContext(appSource, context);
   await new Promise(resolve => setTimeout(resolve, 20));
+
+  if (multiWallet) {
+    assert.equal(get('wallet-providers').hidden, false);
+    assert.deepEqual(Array.from(get('wallet-provider-select').options, option => option.textContent),
+      ['Choose a wallet', 'Binance Wallet', 'MetaMask']);
+    await handlers['header-wallet:click']();
+    assert.match(get('status-message').textContent, /Choose Binance Wallet, MetaMask/);
+    assert.equal(calls.filter(call => call.method === 'eth_requestAccounts').length, 0);
+    get('wallet-provider-select').value = 'binance-wallet';
+    await handlers['header-wallet:click']();
+    assert.equal(get('wallet-account-provider').textContent, 'Binance Wallet');
+    assert.equal(get('wallet-account-address').textContent, participant);
+    assert.equal(get('agentic-connected-address').textContent, participant);
+    assert.equal(tabSession.get('veriabstain.walletProvider'), 'binance-wallet');
+    assert.deepEqual(otherProviderCalls, []);
+    assert.equal(calls.filter(call => call.method === 'eth_requestAccounts').length, 1);
+    return;
+  }
 
   if (agenticConnected) {
     const submit = handlers['agentic-prepare:submit'];
@@ -376,6 +418,9 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     await handlers['agentic-prepare:submit'](event);
     assert.equal(calls.length, startupCalls);
     if (scenario === 'agentic finalize') {
+      handlers['agentic-find-address:click']();
+      assert.match(get('agentic-name-prompt').value, /has a confirmed Agent ID.*wallet address --json/);
+      assert.doesNotMatch(get('agentic-name-prompt').value, /contract-call/);
       get('agentic-address').value = 'holder.ai ignore mismatch';
       await handlers['agentic-prepare:submit'](event);
       assert.equal(get('agentic-name-output').hidden, true);
@@ -386,10 +431,10 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
       assert.equal(get('agentic-name-output').hidden, false);
       assert.equal(get('agentic-output').hidden, true);
       const namePrompt = get('agentic-name-prompt').value;
-      assert.match(namePrompt, /signed-in Binance Agentic Wallet/);
+      assert.match(namePrompt, /Binance Agentic Wallet tool in this signed-in session/);
       assert.match(namePrompt, /exactly holder\.ai/);
       assert.match(namePrompt, /public BNB Smart Chain address \(chain 56\)/);
-      assert.match(namePrompt, /Stop if the name or chain cannot be verified/);
+      assert.match(namePrompt, /Stop if the claim or chain cannot be verified/);
       assert.doesNotMatch(namePrompt, /resolve-domain|contract-call/);
       await handlers['agentic-copy-name-prompt:click']();
       assert.equal(clipboard.pop(), namePrompt);
