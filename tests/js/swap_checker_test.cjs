@@ -1,6 +1,10 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 const swap = require('../../apps/web/dist/swap/checker.js');
+const core = require('../../apps/web/dist/core.js');
 
 const address = digit => '0x' + digit.repeat(40);
 const hash = digit => '0x' + digit.repeat(64);
@@ -105,4 +109,95 @@ test('additional token movements remain out of scope and empty history asks for 
   const extra = transfer(address('f'), router, wallet, 1n);
   assert.equal((await fixture({extra: [extra]}).reader.check(profile, swapHash)).status, 'OUT_OF_SCOPE');
   assert.equal((await fixture({noHistory: true}).reader.check(profile)).status, 'NO_RECENT_MATCH');
+});
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+function swapPage({accounts, saved, handoff, disconnected, verify = async sender => ({sender})}) {
+  const elements = new Map();
+  const events = {};
+  const walletCalls = [];
+  const checks = [];
+  const storage = new Map();
+  if (saved) storage.set('veriabstain.ownSwapAgent', JSON.stringify({sender: saved}));
+  const session = new Map();
+  if (handoff) session.set('veriabstain.swapWalletHandoff', handoff);
+  if (disconnected) session.set('veriabstain.walletDisconnected', '1');
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, {
+      hidden: false, dataset: {}, textContent: '',
+      setAttribute() {}, reset() {}, addEventListener() {},
+    });
+    return elements.get(id);
+  };
+  const context = {
+    VeriAbstainCore: core,
+    VERIABSTAIN_CONFIG: {officialRegistry: registry},
+    VeriAbstainSwap: {createVerifier: () => ({
+      setupWallet: verify,
+      async check(profile) {
+        checks.push(profile.sender);
+        return {status: 'NO_RECENT_MATCH'};
+      },
+    })},
+    ethereum: {
+      async request({method}) { walletCalls.push(method); return accounts; },
+      on(event, action) { events[event] = action; },
+    },
+    document: {getElementById: get},
+    localStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)},
+    sessionStorage: {getItem: key => session.get(key) ?? null, removeItem: key => session.delete(key)},
+  };
+  const file = path.join(__dirname, '../../apps/web/dist/swap/app.js');
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), context);
+  return {get, events, walletCalls, checks, storage};
+}
+
+test('an exposed Agent ID wallet loads automatically and follows account changes without requesting access', async () => {
+  const second = address('9');
+  const ui = swapPage({accounts: [wallet], handoff: second});
+  await flush();
+  assert.deepEqual(ui.walletCalls, ['eth_accounts']);
+  assert.deepEqual(ui.checks, [wallet]);
+  assert.equal(ui.get('setup').hidden, true);
+  assert.match(ui.get('saved-wallet').textContent, /Connected Agent ID wallet/);
+  assert.equal(ui.storage.size, 0);
+  ui.events.accountsChanged([second]);
+  await flush();
+  assert.deepEqual(ui.checks, [wallet, second]);
+  ui.events.accountsChanged([]);
+  await flush();
+  assert.equal(ui.get('setup').hidden, false);
+  assert.equal(ui.get('saved-wallet').textContent, '');
+});
+
+test('a non-holder leaves the fallback available and a locally disconnected wallet stays unused', async () => {
+  const ui = swapPage({accounts: [wallet], verify: async () => {
+    throw Object.assign(new Error('No Agent ID'), {code: 'NO_AGENT_ID'});
+  }});
+  await flush();
+  assert.match(ui.get('status').textContent, /has no Agent ID/);
+  assert.equal(ui.get('setup').hidden, false);
+  assert.deepEqual(ui.checks, []);
+
+  const disconnected = swapPage({accounts: [wallet], disconnected: true, saved: address('9')});
+  await flush();
+  assert.deepEqual(disconnected.walletCalls, []);
+  assert.deepEqual(disconnected.checks, [address('9')]);
+  assert.match(disconnected.get('saved-wallet').textContent, /Saved wallet/);
+});
+
+test('a slow holder check from the old wallet cannot replace the current account', async () => {
+  const next = address('9');
+  let finishOld;
+  const ui = swapPage({accounts: [wallet], verify: sender => sender === wallet
+    ? new Promise(resolve => { finishOld = resolve; })
+    : Promise.resolve({sender})});
+  await flush();
+  ui.events.accountsChanged([next]);
+  await flush();
+  finishOld({sender: wallet});
+  await flush();
+  assert.deepEqual(ui.checks, [next]);
+  assert.ok(ui.get('saved-wallet').textContent.endsWith(core.shorten(next)));
 });

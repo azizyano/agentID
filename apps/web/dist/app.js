@@ -23,6 +23,9 @@
   const state = {account: null, accounts: [], chainId: null, plan: null, busy: false, disconnected: false};
   let agenticPlan = null;
   let agenticBusy = false;
+  let agenticConnected = null;
+  let agenticUseManual = false;
+  let agenticRevision = 0;
   let counterRead = 0;
 
   const elements = {
@@ -47,6 +50,10 @@
     assessment: $('assessment-digest'),
     block: $('audit-block'),
     agenticForm: $('agentic-prepare'),
+    agenticConnected: $('agentic-connected'),
+    agenticConnectedAddress: $('agentic-connected-address'),
+    agenticManual: $('agentic-manual'),
+    agenticSwitchSource: $('agentic-switch-source'),
     agenticAddress: $('agentic-address'),
     agenticPrepare: $('agentic-prepare-button'),
     agenticNameOutput: $('agentic-name-output'),
@@ -110,6 +117,18 @@
       else globalThis.sessionStorage?.removeItem(disconnectKey);
     } catch {
       // The current page can still disconnect if session storage is unavailable.
+    }
+  }
+
+  function handOffSwapWallet() {
+    try {
+      if (!state.disconnected && state.account && state.chainId === cfg.chainIdHex) {
+        globalThis.sessionStorage?.setItem(swapWalletKey, state.account);
+      } else {
+        globalThis.sessionStorage?.removeItem(swapWalletKey);
+      }
+    } catch {
+      // Verify Swap can also read an already exposed account.
     }
   }
 
@@ -238,6 +257,13 @@
           : hasPending() ? 'Check previous transaction' : 'Run integrity check';
     elements.primary.disabled = state.busy;
     elements.headerWallet.disabled = state.busy;
+    if (agenticConnected !== state.account) {
+      agenticConnected = state.account;
+      agenticUseManual = false;
+      elements.agenticAddress.value = '';
+      resetAgenticPlan();
+    }
+    renderAgenticSource();
   }
 
   async function connect() {
@@ -254,10 +280,15 @@
       state.chainId = await rpc('eth_chainId');
       applyAccounts(accounts);
       rememberDisconnect(false);
+      if (globalThis.location?.search === '?next=swap') {
+        handOffSwapWallet();
+        globalThis.location.assign('/swap/index.html');
+        return;
+      }
       if (state.chainId !== cfg.chainIdHex) {
         setMessage('Switch to BNB Smart Chain mainnet to continue.');
       } else {
-        setMessage('Confirm this is your Agent ID address, then run the integrity check.');
+        setMessage('Wallet connected. Run the integrity check or prepare a receipt preview prompt.');
       }
     } catch (error) {
       setMessage(error?.code === 4001 ? 'Wallet connection was declined.' : 'Wallet connection failed. No transaction was sent.', 'error');
@@ -329,9 +360,17 @@
     const balance = core.decodeUint(balanceRaw);
     const holder = core.decodeBool(holderRaw);
     const hasParticipated = core.decodeBool(participatedRaw);
-    const eligible = balance > 0n && holder;
-    reportCheck('holder', eligible ? 'pass' : 'fail', eligible ? `${balance} Agent ID` : 'Not eligible');
-    if (!eligible) throw new Error('This wallet address does not currently hold an Agent ID. Use the address that holds it.');
+    if (holder !== (balance > 0n) || !holder) {
+      await checkCanonical(block, request);
+      checkFreshBlock(block);
+      if (holder !== (balance > 0n)) {
+        reportCheck('holder', 'fail', 'Inconsistent registry reads');
+        throw new Error('The Agent ID registry and the receipt contract returned different eligibility results. Run a fresh check.');
+      }
+      reportCheck('holder', 'fail', 'No Agent ID at this address');
+      throw Object.assign(new Error('This wallet address does not currently hold an Agent ID on BNB Chain.'), {code: 'NO_AGENT_ID'});
+    }
+    reportCheck('holder', 'pass', `${balance} Agent ID`);
 
     const evidencePayload = {
       schema_version: 1,
@@ -386,7 +425,9 @@
     resetChecks();
     setMessage('Reading one finalized BNB Chain snapshot…');
     const {block, calldata, evidenceDigest, assessmentDigest, hasParticipated} =
-      await inspectReceipt(account, rpc, setCheck);
+      await inspectReceipt(account, rpc, (...result) => {
+        if (state.account === account && state.chainId === cfg.chainIdHex) setCheck(...result);
+      });
     await checkWallet(account);
     state.plan = {account, block, calldata};
     elements.evidence.textContent = evidenceDigest;
@@ -402,6 +443,7 @@
     if (state.busy) return;
     if (!provider?.request || !state.account) return connect();
     if (state.chainId !== cfg.chainIdHex) return switchNetwork();
+    const account = state.account;
     try {
       state.busy = true;
       renderConnection();
@@ -414,7 +456,10 @@
         await runAudit();
       }
     } catch (error) {
-      setMessage(error?.message || 'Integrity check failed closed.', 'error');
+      if (state.account !== account || state.chainId !== cfg.chainIdHex) return;
+      setMessage(error?.code === 'NO_AGENT_ID'
+        ? `${error.message} Switch to the holder address in your wallet, or choose “Use a different Agentic Wallet” in the prompt section.`
+        : error?.message || 'Integrity check failed closed.', 'error');
     } finally {
       state.busy = false;
       renderConnection();
@@ -493,9 +538,28 @@
     elements.agenticStatus.className = `notice${kind ? ' ' + kind : ''}`;
   }
 
+  function renderAgenticSource() {
+    const useConnected = Boolean(agenticConnected) && !agenticUseManual;
+    elements.agenticConnected.hidden = !useConnected;
+    elements.agenticConnectedAddress.textContent = useConnected ? agenticConnected : '';
+    elements.agenticManual.hidden = useConnected;
+    elements.agenticAddress.required = !useConnected;
+    elements.agenticAddress.disabled = agenticBusy || useConnected;
+    elements.agenticSwitchSource.hidden = !agenticConnected;
+    elements.agenticSwitchSource.disabled = agenticBusy;
+    elements.agenticSwitchSource.textContent = useConnected ? 'Use a different Agentic Wallet' : 'Use connected wallet';
+  }
+
+  function switchAgenticSource() {
+    if (!agenticConnected || agenticBusy) return;
+    agenticUseManual = !agenticUseManual;
+    resetAgenticPlan();
+    renderAgenticSource();
+  }
+
   function setAgenticBusy(busy) {
     agenticBusy = busy;
-    elements.agenticAddress.disabled = busy;
+    renderAgenticSource();
     elements.agenticPrepare.disabled = busy;
     elements.agenticVerify.disabled = busy;
     elements.agenticHash.disabled = busy;
@@ -504,6 +568,7 @@
   }
 
   function resetAgenticPlan() {
+    ++agenticRevision;
     agenticPlan = null;
     elements.agenticNameOutput.hidden = true;
     elements.agenticNamePrompt.value = '';
@@ -535,7 +600,9 @@
     event.preventDefault();
     if (agenticBusy) return;
     resetAgenticPlan();
-    const input = elements.agenticAddress.value.trim();
+    const revision = agenticRevision;
+    const connected = agenticUseManual ? null : agenticConnected;
+    const input = connected ?? elements.agenticAddress.value.trim();
     if (agentIdNamePattern.test(input)) {
       elements.agenticNamePrompt.value =
         `Read only: use baw wallet agent-id --json to check my signed-in Binance Agentic Wallet. If its claimed Agent ID is exactly ${input.toLowerCase()}, use baw wallet address --json and return only its full public BNB Smart Chain address (chain 56). Stop if the name or chain cannot be verified. Do not look up another wallet or request any signature or transaction.`;
@@ -547,7 +614,12 @@
     setAgenticBusy(true);
     agenticStatus('Checking Agent ID eligibility and simulating the unsigned receipt…');
     try {
+      if (connected && !exposedAddresses(await rpc('eth_accounts')).includes(account)) {
+        throw new Error('The wallet no longer shares this address. Reconnect before preparing a prompt.');
+      }
+      if (revision !== agenticRevision) return;
       const plan = await inspectReceipt(account, publicRead);
+      if (revision !== agenticRevision) return;
       const [{estimate}, gasPrice] = await Promise.all([
         recheckSimulation(plan, publicRead),
         publicRead('eth_gasPrice'),
@@ -558,6 +630,11 @@
       const feeWei = estimate * BigInt(gasPrice);
       const feeFraction = (feeWei % weiPerBnb).toString().padStart(18, '0');
       const feeBnb = `${feeWei / weiPerBnb}.${feeFraction}`.replace(/\.?0+$/, '');
+      if (revision !== agenticRevision) return;
+      if (connected && !exposedAddresses(await rpc('eth_accounts')).includes(account)) {
+        throw new Error('The wallet no longer shares this address. Reconnect before preparing a prompt.');
+      }
+      if (revision !== agenticRevision) return;
       checkFreshBlock(plan.block);
       agenticPlan = plan;
       elements.agenticSummary.textContent =
@@ -570,7 +647,10 @@
       elements.agenticOutput.hidden = false;
       agenticStatus('Receipt preview prompt ready. Paste it into your Binance AI Pro chat.', 'success');
     } catch (error) {
-      agenticStatus(error?.message || 'Could not prepare the receipt.', 'error');
+      if (revision !== agenticRevision) return;
+      const help = error?.code === 'NO_AGENT_ID' && connected
+        ? ' Choose “Use a different Agentic Wallet” if your Agent ID is held elsewhere.' : '';
+      agenticStatus((error?.message || 'Could not prepare the receipt.') + help, 'error');
     } finally {
       setAgenticBusy(false);
     }
@@ -603,16 +683,19 @@
     if (!agenticPlan || agenticBusy) return;
     const hash = elements.agenticHash.value.trim();
     if (!hashPattern.test(hash)) return agenticStatus('Enter the public transaction hash from the approved receipt.', 'error');
+    const plan = agenticPlan;
     setAgenticBusy(true);
     try {
       if (await publicRead('eth_chainId') !== cfg.chainIdHex) throw new Error('BNB Smart Chain mainnet is required.');
-      const receipt = await inspectRecordedTransaction({...agenticPlan, hash}, publicRead);
+      if (agenticPlan !== plan) return;
+      const receipt = await inspectRecordedTransaction({...plan, hash}, publicRead);
+      if (agenticPlan !== plan) return;
       if (!receipt) return agenticStatus('The transaction is not finalized yet. Check the same hash again.');
       if (receipt.status !== '0x1') return agenticStatus('The transaction reverted and did not record a receipt.', 'error');
       agenticStatus(`Receipt confirmed at finalized block ${BigInt(receipt.blockNumber).toLocaleString()}.`, 'success');
       await readCounters();
     } catch (error) {
-      agenticStatus(error?.message || 'Could not verify the receipt.', 'error');
+      if (agenticPlan === plan) agenticStatus(error?.message || 'Could not verify the receipt.', 'error');
     } finally {
       setAgenticBusy(false);
     }
@@ -710,19 +793,10 @@
   elements.accountSelect.addEventListener('change', selectAccount);
   elements.primary.addEventListener('click', auditAction);
   elements.record.addEventListener('click', recordProof);
-  $('verify-swap-link').addEventListener('click', () => {
-    try {
-      if (!state.disconnected && state.account && state.chainId === cfg.chainIdHex) {
-        globalThis.sessionStorage?.setItem(swapWalletKey, state.account);
-      } else {
-        globalThis.sessionStorage?.removeItem(swapWalletKey);
-      }
-    } catch {
-      // Verify Swap also supports setup from a public transaction.
-    }
-  });
+  $('verify-swap-link').addEventListener('click', handOffSwapWallet);
   elements.refreshCounters.addEventListener('click', readCounters);
   elements.agenticForm.addEventListener('submit', prepareAgenticReceipt);
+  elements.agenticSwitchSource.addEventListener('click', switchAgenticSource);
   elements.agenticAddress.addEventListener('input', resetAgenticPlan);
   elements.agenticCopyNamePrompt.addEventListener('click', () => copyAgenticText(elements.agenticNamePrompt, 'address prompt'));
   elements.agenticCopyPrompt.addEventListener('click', () => copyAgenticReceiptText(elements.agenticPrompt, 'prompt'));

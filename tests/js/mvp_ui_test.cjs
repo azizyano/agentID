@@ -163,10 +163,12 @@ for (const scenario of [
   'non-holder', 'duplicate', 'simulation rejected', 'gas above bound', 'wallet declined',
   'select exposed account', 'disconnect before send',
   'agentic finalize', 'agentic wrong transaction', 'agentic non-holder', 'agentic wrong chain', 'agentic invalid gas price',
+  'agentic connected holder', 'agentic connected non-holder', 'agentic connected changes account',
 ]) {
 test(`receipt records reviewed calldata and handles ${scenario} safely`, async () => {
   const config = loadConfig();
   const agentic = scenario.startsWith('agentic ');
+  const agenticConnected = scenario.startsWith('agentic connected ');
   const participant = '0x' + '34'.repeat(20);
   const otherWallet = '0x' + '56'.repeat(20);
   const calls = [];
@@ -199,7 +201,11 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   const saved = new Map();
   const tabSession = new Map();
   const clipboard = [];
-  let account = participant;
+  let account = scenario === 'agentic connected non-holder' ? otherWallet : participant;
+  let signalGasPrice;
+  let releaseGasPrice;
+  const gasPriceRequested = new Promise(resolve => { signalGasPrice = resolve; });
+  const gasPricePaused = new Promise(resolve => { releaseGasPrice = resolve; });
   let sent;
   let finalized = false;
   const provider = {
@@ -213,7 +219,13 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
         (params[0] === 'finalized' && finalized) ? mined : block;
       if (method === 'eth_getCode') return config.expectedRuntime;
       if (method === 'eth_estimateGas') return scenario === 'gas above bound' ? '0x493e1' : '0x186a0';
-      if (method === 'eth_gasPrice') return scenario === 'agentic invalid gas price' ? '0x0' : '0x2faf080';
+      if (method === 'eth_gasPrice') {
+        if (scenario === 'agentic connected changes account') {
+          signalGasPrice();
+          await gasPricePaused;
+        }
+        return scenario === 'agentic invalid gas price' ? '0x0' : '0x2faf080';
+      }
       if (method === 'eth_sendTransaction') {
         assert.ok([...saved.values()].some(value => JSON.parse(value).hash === null));
         sent = params[0];
@@ -240,7 +252,8 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
         }
         if (data.startsWith(config.selectors['balanceOf(address)'].toLowerCase()) ||
             data.startsWith(config.selectors['isAgentIdHolder(address)'].toLowerCase())) {
-          const wrongAccount = scenario === 'select exposed account' && data.endsWith(otherWallet.slice(2));
+          const wrongAccount = ['select exposed account', 'agentic connected non-holder'].includes(scenario) &&
+            data.endsWith(otherWallet.slice(2));
           return word(['non-holder', 'agentic non-holder'].includes(scenario) || wrongAccount ? 0 : 1);
         }
         if (data.startsWith(config.selectors['hasParticipated(address)'].toLowerCase())) return word(0);
@@ -258,7 +271,7 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   };
   const context = {
     globalThis: null,
-    ethereum: agentic ? undefined : provider,
+    ethereum: !agentic || agenticConnected ? provider : undefined,
     async fetch(url, options) {
       assert.equal(url, 'https://bsc-dataseed.bnbchain.org/');
       assert.equal(options.credentials, 'omit');
@@ -306,6 +319,53 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   const appSource = fs.readFileSync(path.join(dist, 'app.js'), 'utf8');
   vm.runInNewContext(appSource, context);
   await new Promise(resolve => setTimeout(resolve, 20));
+
+  if (agenticConnected) {
+    const submit = handlers['agentic-prepare:submit'];
+    const event = {preventDefault() {}};
+    assert.equal(get('agentic-connected-address').textContent, account);
+    assert.equal(get('agentic-manual').hidden, true);
+    assert.equal(get('agentic-address').required, false);
+    assert.equal(get('agentic-address').disabled, true);
+    assert.equal(get('agentic-address').value, '');
+
+    if (scenario === 'agentic connected changes account') {
+      const lookup = submit(event);
+      await gasPriceRequested;
+      account = otherWallet;
+      walletEvents.accountsChanged([account]);
+      releaseGasPrice();
+      await lookup;
+      assert.equal(get('agentic-connected-address').textContent, otherWallet);
+      assert.equal(get('agentic-output').hidden, true);
+      assert.equal(get('agentic-prompt').value, '');
+      assert.equal(get('agentic-status').textContent, '');
+    } else {
+      await submit(event);
+      if (scenario === 'agentic connected non-holder') {
+        assert.equal(get('agentic-output').hidden, true);
+        assert.match(get('agentic-status').textContent, /does not currently hold.*Use a different Agentic Wallet/);
+        await handlers['primary-action:click']();
+        assert.match(get('status-message').textContent, /does not currently hold.*holder address/);
+        assert.equal(get('record-action').hidden, true);
+        handlers['agentic-switch-source:click']();
+        assert.equal(get('agentic-manual').hidden, false);
+        assert.equal(get('agentic-address').required, true);
+        assert.equal(get('agentic-address').disabled, false);
+        get('agentic-address').value = participant;
+        await submit(event);
+      }
+      assert.equal(get('agentic-output').hidden, false);
+      assert.ok(get('agentic-prompt').value.includes(`address is ${participant}`));
+      assert.ok(get('agentic-preview-command').value.includes(`--from ${participant}`));
+      handlers['header-wallet:click']();
+      assert.equal(get('agentic-connected').hidden, true);
+      assert.equal(get('agentic-manual').hidden, false);
+      assert.equal(get('agentic-prompt').value, '');
+    }
+    assert.ok(!calls.some(call => /^(eth_requestAccounts|wallet_|eth_sendTransaction)/.test(call.method)));
+    return;
+  }
 
   if (agentic) {
     const startupCalls = calls.length;
@@ -454,9 +514,13 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(get('wallet-account-address').textContent, '');
     assert.ok(!calls.some(call => call.method === 'eth_sendTransaction'));
+    let destination;
+    context.location = {search: '?next=swap', assign(path) { destination = path; }};
     await handlers['header-wallet:click']();
     assert.equal(get('wallet-account-address').textContent, participant);
     assert.equal(get('record-action').hidden, true);
+    assert.equal(destination, '/swap/index.html');
+    assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), participant);
     return;
   }
   const expectedCalldata = core.buildRecordCalldata(

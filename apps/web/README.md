@@ -39,6 +39,8 @@ any prepared receipt in the current tab. It preserves unresolved transactions.
 To end the wallet's site permission, use the wallet's connected-sites settings.
 If Binance exposes only your regular wallet, the console cannot select an
 Agentic Wallet address that Binance has not exposed.
+**Run integrity check** checks the selected address itself. The deployed
+receipt contract checks the sender's Agent ID balance on BNB Chain.
 
 ## Binance Agentic Wallet
 
@@ -46,16 +48,17 @@ Agentic Wallet address that Binance has not exposed.
    Agentic Wallet. Binance documents built-in wallet tools for AI Pro accounts.
    This custom call also needs active Developer Mode in the Binance App.
    [AI Pro setup](https://web3.binance.com/en/dev-docs/products/agentic-wallet/ai-pro) · [Developer Mode](https://web3.binance.com/en/dev-docs/products/agentic-wallet/use-cases/developer-mode)
-2. In VeriAbstain, select **Use your Agent ID**. If you know your `.ai` name,
-   enter it and select **Prepare prompt**. **Copy address prompt** asks AI Pro
-   to match the name to your own signed-in wallet and return its BSC address.
-   Paste the public address into the same field and select **Prepare prompt**
-   again. You can also enter the public Agentic Wallet address directly.
+2. In VeriAbstain, select **Use your Agent ID**, then **Prepare prompt**.
+   The selected connected address is used automatically. If your Agent ID
+   is held in a separate wallet, select **Use a different Agentic Wallet**
+   and enter its public BSC address or `.ai` name. **Copy address prompt**
+   asks AI Pro to match the name to your signed-in wallet and return its
+   BSC address. Paste that address and select **Prepare prompt** again.
    The browser checks the deployed contract, registry and holder eligibility
    through BNB Chain RPC, and simulates the exact zero-value call. It also
    shows an independent network fee estimate for that call using the current
    BNB Chain RPC gas price. The estimate can change and does not represent a
-   Binance quote or fee cap. No browser wallet connection is needed.
+   Binance quote or fee cap. The manual flow works without a browser wallet.
 3. Select **Copy receipt preview prompt** and paste it into the same AI Pro
    chat. You can also use an agent already connected through Binance's official
    skill or copy the preview command for the official CLI. Keep VeriAbstain open.
@@ -123,14 +126,15 @@ includes no backend, account system, credential handling or private uploads.
 
 ## Verify a swap
 
-1. Open **Verify swap** from the homepage. If the receipt console exposes
-   your Agent ID wallet on BNB Chain, select **Use connected wallet**.
-   Otherwise paste a finalized BNB Chain transaction your Agent ID wallet
-   sent and select **Use wallet from transaction**. Your first VeriAbstain
-   receipt works. Both paths check the address against the public registry.
-2. The browser saves only the verified holder address on this device.
-   On later visits it looks for a recent supported
-   swap. **Find recent USDT swap** refreshes the search. Older transactions
+1. Open **Verify swap** from the homepage. It reads the browser wallet's
+   already exposed account and checks its Agent ID balance. A matching
+   account starts the recent swap search automatically. If you haven't
+   connected, **Connect wallet** leads to the existing receipt console
+   connection. A successful connection brings you back to Verify Swap.
+2. If the browser exposes your regular wallet, paste a finalized BNB Chain
+   transaction sent by your Agentic Wallet. A VeriAbstain receipt works.
+   The browser remembers the verified fallback address on this device.
+   **Find recent USDT swap** refreshes the search. Older transactions
    can be checked by pasting their hash or BscScan transaction link.
 3. Review the reported USDT spend, tokens received, token contract, and
    network fee when available. Open **Compare with approved limits** only

@@ -1,3 +1,44 @@
+# Connected wallet for receipt prompts — 2026-12-01
+
+The receipt console automatically uses the public address already shared by
+the selected browser wallet. **Prepare prompt** uses that address with no
+manual input. A separate Agentic Wallet can still be selected by entering
+its public address or using the `.ai` lookup prompt. Account changes clear
+prepared output, and a delayed read cannot publish an old prompt.
+
+**Run integrity check** now explains that eligibility applies to the
+selected address on BNB Chain. A finalized zero balance is reported
+separately from inconsistent registry reads. The existing 2026-11-30 public
+read showed zero for the owner's address ending `7fa6` and one for the
+Agentic Wallet ending `3670`. The contract checks `balanceOf(msg.sender)`.
+
+Ran `node --test tests/js/mvp_ui_test.cjs tests/js/swap_checker_test.cjs`
+(34 passed), `node --check apps/web/dist/app.js` and `git diff --check`.
+The new tests use simulated wallet providers. No live wallet or transaction
+was used. Next action is the owner's static site redeploy.
+
+---
+
+# Automatic Verify Swap setup — 2026-12-01
+
+Verify Swap reads the account already shared by the browser wallet, checks
+the Agent ID registry and searches recent supported swaps on BNB Chain.
+Account changes trigger a new lookup and discard results from the prior
+account. The checker reads shared accounts without requesting new wallet
+permissions. A user can connect from the existing receipt console and return
+directly to Verify Swap, or use one finalized public transaction from an
+Agentic Wallet the browser cannot expose. Only the explicit fallback is saved.
+
+Ran `node --test tests/js/swap_checker_test.cjs tests/js/mvp_ui_test.cjs`
+(31 passed), `node --check apps/web/dist/swap/app.js`,
+`node --check apps/web/dist/app.js`, and `git diff --check`. Wallet connection
+and account changes used simulated providers. In the loopback browser, the
+public receipt selected the holder ending `3670` and found no supported USDT
+swap in the last 5,000 finalized blocks. **Forget saved wallet** restored the
+setup form. Next step is the owner's static site redeploy.
+
+---
+
 # Simplified Verify Swap setup — 2026-11-30
 
 Removed the Agent ID name field. Opening **Verify swap** from the receipt

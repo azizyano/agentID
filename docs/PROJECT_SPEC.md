@@ -91,10 +91,11 @@ uses only same-origin requests.
 
 ### Inspect a finalized USDT swap
 
-The approved **Verify swap** page checks the official Agent ID balance for
-an address already exposed to the receipt console or the sender of a
-user-supplied finalized public BNB Chain transaction. It remembers the
-verified holder address in the browser. The checker can find a recent supported swap for
+The approved **Verify swap** page automatically checks the official
+Agent ID balance for the account already exposed to the site. It follows
+browser wallet account changes. Users can also supply one finalized public
+BNB Chain transaction and remember its verified holder address in the
+browser. The checker can find a recent supported swap for
 that wallet or inspect a supplied hash. It reports observed token events
 and gas from a finalized receipt. It compares the spend, output token and
 optional minimum only against approved limits supplied by the user.

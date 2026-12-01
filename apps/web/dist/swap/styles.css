@@ -12,7 +12,6 @@
   border-radius: 7px;
 }
 .swap-form .button { margin-top: .25rem; }
-.connected-wallet { width: 100%; margin-top: .8rem; }
 .saved-name { color: var(--mint); font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
 .swap-explorer { display: inline-grid; place-items: center; text-decoration: none; }
 .swap-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: 1rem 0; }

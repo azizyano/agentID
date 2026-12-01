@@ -30,9 +30,10 @@
       <section class="panel" aria-labelledby="profile-title">
         <div class="panel-body">
           <h2 id="profile-title">Your Agent ID wallet</h2>
-          <button class="button primary connected-wallet" id="use-wallet" type="button" hidden>Use connected wallet</button>
           <form class="swap-form" id="setup">
-            <p class="muted">Paste one finalized transaction your Agent ID wallet sent. A swap or a VeriAbstain receipt works.</p>
+            <p class="muted">Connect the wallet that holds your Agent ID to load its recent swaps.</p>
+            <a class="button primary swap-explorer" href="/?next=swap#header-wallet">Connect wallet</a>
+            <p class="muted">If your Agentic Wallet is unavailable to the browser, use one finalized transaction it sent.</p>
             <label for="setup-hash">Public transaction hash or BscScan link</label>
             <input id="setup-hash" placeholder="0x…" maxlength="100" autocomplete="off" spellcheck="false" required>
             <button class="button secondary" id="setup-button" type="submit">Use wallet from transaction</button>

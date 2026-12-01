@@ -110,11 +110,11 @@ diagnostics and fixtures produce no qualifying interaction. [Hackathon rules](ht
 
 ## Verify a USDT swap
 
-Select **Verify swap** on the homepage. Use the wallet already exposed to
-the receipt console, or paste a finalized public transaction from your
-Agent ID wallet. A VeriAbstain receipt works for one-time setup.
-The browser remembers the wallet and looks for a recent
-supported BNB Chain swap on your next visit. You can also enter a specific
+Select **Verify swap** on the homepage. If MetaMask or another browser
+wallet already shares an address with VeriAbstain, the page checks its
+Agent ID and looks for a recent supported BNB Chain swap automatically.
+If the browser cannot expose your Agentic Wallet, paste a finalized
+public transaction it sent once. You can also enter a specific
 hash. Add approved amounts and token contract only when you want an
 independent comparison against what you approved. [Swap check guide](apps/web/README.md#verify-a-swap)
 

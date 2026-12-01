@@ -102,7 +102,10 @@
       const data = core.encodeAddressCall('0x70a08231', profile?.sender);
       const answer = await request('eth_call', [{to: registry, data}, block.number]);
       if (core.decodeUint(answer) === 0n) {
-        throw new Error('This address has no Agent ID. Use a transaction from your Agent ID wallet.');
+        await checkBlock(block.number, block.hash);
+        const error = new Error('This address has no Agent ID. Use a transaction from your Agent ID wallet.');
+        error.code = 'NO_AGENT_ID';
+        throw error;
       }
     }
 
