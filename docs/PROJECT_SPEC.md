@@ -89,19 +89,75 @@ Markdown is generated from the evaluated report for local download.
 Case input stays in memory. The server listens on loopback and the browser
 uses only same-origin requests.
 
-### Inspect a finalized USDT swap
+### Review recent wallet activity
 
-The approved **Verify swap** page automatically checks the official
-Agent ID balance for the account already exposed to the site. It follows
-browser wallet account changes. Users can also supply one finalized public
-BNB Chain transaction and remember its verified holder address in the
-browser. The checker can find a recent supported swap for
-that wallet or inspect a supplied hash. It reports observed token events
-and gas from a finalized receipt. It compares the spend, output token and
-optional minimum only against approved limits supplied by the user.
-The first scope is one Binance-Peg USDT debit and one other ERC-20 credit
-in a zero-native-value transaction sent by the matched wallet. Reads
-confer no authorization and carry the `RPC_FINALIZED_READ` label.
+The **Wallet activity** page follows the account already exposed to the
+site and checks its official Agent ID balance. For a separate Agentic
+Wallet, the user can save its public address or supply one finalized
+transaction it sent. Binplorer discovers up to eight public hashes. The
+checker reconciles their direct sender or recipient, transaction index,
+receipt and canonical block against a pinned finalized BNB Chain head.
+The page shows up to three results in chain order and identifies incomplete
+reads. It uses the action patterns below and also identifies a direct BNB
+receipt, a call to the official Agent ID registry or an Agent ID mint event,
+and the reviewed VeriAbstain receipt call. The manual USDT buy comparison
+still checks only against limits supplied by the user. Finalized results
+carry the `RPC_FINALIZED_READ` label.
+
+### Check activity against a saved buy rule
+
+A rule belongs to one registry-checked wallet on BNB Chain. It is a local
+comparison using the current saved limits, including for older visible buys.
+Inputs are a positive trade spend ceiling in USDT or BNB, the exact ERC-20
+output contract, and an optional positive minimum received. The checker compares raw amounts
+with integer arithmetic. Each supported finalized buy has separate spend
+and token results and, if supplied, an output minimum result. A confirmed
+mismatch takes precedence over an unknown field. The minimum stays unknown
+when output token identity or decimals are unavailable. A matched rule
+reports only on the checks that rule specified. The rule stays in browser
+storage and grants no wallet permissions or proof of the original approval.
+
+### Review a finalized OpenFour launch buy
+
+The first pattern covers direct native BNB buys on documented BSC
+OpenFour Core `0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3`, using
+`buy` or `buyByBudget` with default options and empty proof. Core's
+`TradeExecuted` event must agree with the calldata, wallet, Agent ID
+Exclusive preset `1778027615735`, WBNB quote, fees and one matching
+vault-to-wallet token transfer. The paid amount comes from the event.
+The receipt shows BNB sent, trade fees, network gas and any difference
+between sent BNB and reported payment. Independent native refund
+evidence is unavailable in this path. [OpenFour integration guide](https://github.com/four-meme-community/openfour-docs/blob/main/docs/integration-guide.md#102-tradeexecuted) · [Agent ID Exclusive preset](https://github.com/four-meme-community/openfour-docs/blob/main/docs/mechanisms/binance-agent-id-exclusive.md)
+
+The export is an `RPC_FINALIZED_READ` summary of public observations.
+`sha256` covers the compact UTF-8 serialization of the `evidence` object
+with its object keys sorted recursively.
+The export excludes private rule inputs and does not call the receipt contract.
+
+### Inspect a finalized buy, sell, or send locally
+
+`node tools/inspect_agent_transaction.cjs HASH_OR_BSCSCAN_LINK` reads a public
+BNB Chain transaction, checks its receipt and canonical block, and checks
+the sender's Agent ID balance at the reported finalized lookup block. Use
+`--wallet PUBLIC_ADDRESS` to require the transaction sender to match your
+expected address. The command accepts public inputs and requires no wallet
+connection. It sends queries to the public BNB Chain RPC.
+
+| Action | Supported pattern |
+| --- | --- |
+| `USDT_BUY` | One Binance-Peg USDT debit and one other ERC-20 credit, with zero native value. |
+| `USDT_SELL` | One ERC-20 debit and one Binance-Peg USDT credit, with zero native value. |
+| `OPENFOUR_BUY` | Direct native-funded OpenFour Agent ID Exclusive launch buy matching the receipt pattern above. |
+| `BNB_SEND` | Positive top-level BNB value to a distinct nonzero address with empty calldata and no logged events. |
+| `ERC20_SEND` | Direct `transfer(address,uint256)` with zero native value and a single matching `Transfer` event. |
+
+JSON reports carry exact raw units, token contract addresses, and the paid
+network fee when present. Amounts requiring unavailable token decimals stay
+in raw units. The transfer report describes the direct call and receipt
+evidence. Internal movements and original user approval are outside its
+scope. `OBSERVED` exits with code 0. `PENDING`, `UNKNOWN`, `REVERTED`, and
+`OUT_OF_SCOPE` exit with code 1. Invalid or unreconciled reads exit with
+code 2. Finalized observations carry `RPC_FINALIZED_READ`.
 
 ### First implementation
 

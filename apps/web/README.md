@@ -129,28 +129,38 @@ Follow these steps only with approval to update the hosted receipt console.
 The receipt attributes two digests to the recording wallet. The console
 includes no backend, account system, credential handling or private uploads.
 
-## Verify a swap
+## Wallet activity and swap comparison
 
-1. Open **Verify swap** from the homepage. It reads the browser wallet's
-   already exposed account and checks its Agent ID balance. A matching
-   account starts the recent swap search automatically. If you haven't
-   connected, **Connect wallet** leads to the existing receipt console
-   connection. A successful connection brings you back to Verify Swap.
-2. If the browser exposes your regular wallet, paste a finalized BNB Chain
-   transaction sent by your Agentic Wallet. A VeriAbstain receipt works.
-   The browser remembers the verified fallback address on this device.
-   **Find recent USDT swap** refreshes the search. Older transactions
-   can be checked by pasting their hash or BscScan transaction link.
-3. Review the reported USDT spend, tokens received, token contract, and
-   network fee when available. Open **Compare with approved limits** only
-   to check the reported result against the USDT spend, token contract and
-   minimum output you approved.
+1. Open **Wallet activity** from the homepage. The page reads the already
+   exposed browser account, checks its Agent ID balance, and automatically
+   loads its recent transactions. **Connect wallet** opens the existing
+   receipt console connection and then returns to Wallet activity.
+2. If the browser exposes your regular wallet, open **My Agentic Wallet is
+   separate**. Use its public address or a finalized transaction it sent.
+   The browser remembers the verified fallback address until you choose
+   **Forget saved wallet**.
+3. Review the transaction summaries and sender gas fees. Open **Compare a
+   specific USDT buy** if you want to compare a buy with the approved USDT
+   spend, output contract, and optional minimum received.
+4. Open **Set a buy rule**, then choose **USDT buy** or **OpenFour launch
+   buy (BNB)**. Enter the maximum trade spend, exact token contract and
+   optional minimum received. Each wallet and buy type has its own rule
+   in this browser. The BNB rule compares the event-reported payment,
+   with network gas displayed separately.
+5. Open **Review launch trade** on a supported activity row. The card shows
+   the actual token fill, BNB sent, event-reported payment, trade fees and
+   network gas. A refund stays unverified with the current receipt data.
+   Use **Review an older launch trade** to check a hash from the same wallet.
+   **Download evidence** saves the public receipt summary and its SHA-256
+   digest. The file omits local rule inputs and the rule result.
 
-The recent search covers the last 5,000 finalized BNB Chain blocks and checks
-at most eight candidate transactions. The first version checks transactions
-sent directly by the matched wallet with zero native value, a Binance-Peg
-USDT debit and a credit in one other ERC-20 token. The report uses
-provider-trusted token events. Original chat approval, centralized orders
-and more complex movement patterns are outside this evidence. **Forget
-saved wallet** clears the stored selection.
-[Token reference](https://github.com/bnb-chain/mpp-sdk) · [ERC-20 specification](https://eips.ethereum.org/EIPS/eip-20)
+**Try a public launch trade** replays an existing buy without connecting a
+wallet, changing a saved wallet or applying a local buy rule.
+
+The page sends the public address to Binplorer for up to eight indexed
+transaction hashes. Public BNB Chain RPC reconciles the selected wallet,
+receipts and canonical blocks before the page sorts and displays up to three
+finalized results. The development history endpoint uses Binplorer's public
+quota. Confirm an appropriate production quota before a wider release.
+Internal transfers, unindexed entries and private orders are outside this
+history. [Binplorer API limits](https://github.com/amilabs/Binplorer/wiki/Binplorer-API)

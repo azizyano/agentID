@@ -7,11 +7,20 @@
 
   const USDT = '0x55d398326f99059ff775485246999027b3197955';
   const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+  const TRANSFER_CALL = /^0xa9059cbb([0-9a-f]{64})([0-9a-f]{64})$/i;
   const ADDRESS = /^0x[0-9a-f]{40}$/i;
+  const ZERO_ADDRESS = '0x' + '0'.repeat(40);
+  // BSC OpenFour integration guide, Address Discovery and TradeExecuted ABI.
+  const OPENFOUR_CORE = '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3';
+  const OPENFOUR_AGENT_PRESET = 1778027615735n;
+  const WBNB = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+  const OPENFOUR_TRADE = '0x8728ba77a8dc0cbf185f23fe65b61fc658a37975e027062c3114394222a10f3f';
+  const OPENFOUR_BUY = /^0x(247d525e|995ee6da)([0-9a-f]{384})$/i;
   const HASH = /^0x[0-9a-f]{64}$/i;
   const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/i;
   const RANGE = 5000n;
   const MAX_CANDIDATES = 8;
+  const ACTIVITY_LIMIT = 3;
 
   function transactionHash(input) {
     const value = input.trim();
@@ -21,12 +30,12 @@
     return match[1].toLowerCase();
   }
 
-  function classify(tx, receipt, sender) {
-    if (tx.value !== '0x0' || !ADDRESS.test(tx.to) || !Array.isArray(receipt.logs)) return null;
+  function walletMovements(logs, sender) {
+    if (!Array.isArray(logs)) return null;
     const walletTopic = '0x' + sender.slice(2).padStart(64, '0');
     const spent = new Map();
     const received = new Map();
-    for (const log of receipt.logs) {
+    for (const log of logs) {
       if (log?.topics?.[0]?.toLowerCase() !== TRANSFER) continue;
       const from = log.topics[1]?.toLowerCase();
       const to = log.topics[2]?.toLowerCase();
@@ -42,9 +51,123 @@
       const movements = from === walletTopic ? spent : received;
       movements.set(token, (movements.get(token) ?? 0n) + amount);
     }
+    return {spent, received};
+  }
+
+  function classify(tx, receipt, sender) {
+    if (tx.value !== '0x0' || !ADDRESS.test(tx.to)) return null;
+    const movements = walletMovements(receipt.logs, sender);
+    if (!movements) return null;
+    const {spent, received} = movements;
     if (spent.size !== 1 || !spent.has(USDT) || received.size !== 1 || received.has(USDT)) return null;
     const [[token, amount]] = received;
     return {spent: spent.get(USDT), token, amount};
+  }
+
+  function openFourBuy(tx, receipt, wallet) {
+    const input = OPENFOUR_BUY.exec(tx.input);
+    if (!input) return null;
+    const [tokenWord, first, second, options, proofOffset, proofLength] = input[2].match(/.{64}/g).map(word => '0x' + word);
+    const token = core.decodeAddress(tokenWord).toLowerCase();
+    if (token === ZERO_ADDRESS || core.decodeUint(options) !== 0n || core.decodeUint(proofOffset) !== 160n ||
+        core.decodeUint(proofLength) !== 0n) return null;
+    const trades = receipt.logs.filter(log => log.address.toLowerCase() === OPENFOUR_CORE &&
+      log.topics[0]?.toLowerCase() === OPENFOUR_TRADE);
+    if (trades.length !== 1) return null;
+    const [trade] = trades;
+    if (trade.topics.length !== 4 || core.decodeAddress(trade.topics[1]).toLowerCase() !== token ||
+        core.decodeAddress(trade.topics[2]).toLowerCase() !== wallet || core.decodeUint(trade.topics[3]) !== OPENFOUR_AGENT_PRESET ||
+        !/^0x[0-9a-f]{960}$/i.test(trade.data)) return null;
+    const [buy, quote, vaultWord, requested, fill, curveQuote, paid, , limit, protocol, tax, developer, antiSniper] =
+      trade.data.slice(2).match(/.{64}/g).map(word => '0x' + word);
+    if (!core.decodeBool(buy) || core.decodeAddress(quote).toLowerCase() !== WBNB) return null;
+    const vault = core.decodeAddress(vaultWord).toLowerCase();
+    if (vault === ZERO_ADDRESS || vault === wallet) return null;
+    const requestedAmount = core.decodeUint(requested);
+    const fillAmount = core.decodeUint(fill);
+    const paidAmount = core.decodeUint(paid);
+    const sent = BigInt(tx.value);
+    const fees = {protocol: core.decodeUint(protocol), tax: core.decodeUint(tax),
+      developer: core.decodeUint(developer), antiSniper: core.decodeUint(antiSniper)};
+    const total = Object.values(fees).reduce((sum, fee) => sum + fee, 0n);
+    const budgetBuy = input[1].toLowerCase() === '995ee6da';
+    const quoteCap = core.decodeUint(budgetBuy ? first : second);
+    if (fillAmount === 0n || paidAmount === 0n || paidAmount > sent || paidAmount > quoteCap ||
+        core.decodeUint(limit) !== quoteCap || paidAmount !== core.decodeUint(curveQuote) + total ||
+        (budgetBuy ? fillAmount < core.decodeUint(second) : requestedAmount !== core.decodeUint(first) || fillAmount > requestedAmount)) return null;
+
+    const movements = walletMovements(receipt.logs, wallet);
+    if (!movements || movements.spent.size !== 0 || movements.received.size !== 1 ||
+        movements.received.get(token) !== fillAmount) return null;
+    const walletTopic = '0x' + wallet.slice(2).padStart(64, '0');
+    const vaultTopic = '0x' + vault.slice(2).padStart(64, '0');
+    const deliveries = receipt.logs.filter(log => log.address.toLowerCase() === token && log.topics.length === 3 &&
+      log.topics[0].toLowerCase() === TRANSFER && log.topics[1].toLowerCase() === vaultTopic &&
+      log.topics[2].toLowerCase() === walletTopic);
+    if (deliveries.length !== 1 || core.decodeUint(deliveries[0].data) !== fillAmount) return null;
+
+    return {
+      kind: 'OPENFOUR_BUY', spent: {token: null, amount: paidAmount}, received: {token, amount: fillAmount},
+      launch: {presetId: OPENFOUR_AGENT_PRESET.toString(), vault, sentWei: sent.toString(),
+        sentMinusReportedPaidWei: (sent - paidAmount).toString(), refundWei: null,
+        requestedAmountRaw: budgetBuy ? null : requestedAmount.toString(), tradeFeeWei: total.toString(),
+        feesWei: Object.fromEntries(Object.entries(fees).map(([name, amount]) => [name, amount.toString()]))},
+    };
+  }
+
+  function describeActivity(tx, receipt, wallet, registry, receiptContract) {
+    if (!ADDRESS.test(tx.to) || !QUANTITY.test(tx.value) ||
+        typeof tx.input !== 'string' || !/^0x(?:[0-9a-f]{2})*$/i.test(tx.input) || !Array.isArray(receipt.logs)) return null;
+    if (receipt.logs.some(log => !ADDRESS.test(log?.address) || !Array.isArray(log.topics) ||
+        log.topics.some(topic => !HASH.test(topic)) || log.removed)) return null;
+    const target = tx.to.toLowerCase();
+    const sender = tx.from.toLowerCase();
+    if (target === ZERO_ADDRESS) return null;
+    if (target === OPENFOUR_CORE && BigInt(tx.value) > 0n && sender === wallet) return openFourBuy(tx, receipt, wallet);
+    if (BigInt(tx.value) > 0n) {
+      if (tx.input !== '0x' || receipt.logs.length !== 0 || sender === target) return null;
+      const value = {token: null, amount: BigInt(tx.value)};
+      return sender === wallet ? {kind: 'BNB_SEND', recipient: target, spent: value}
+        : {kind: 'BNB_RECEIVE', recipient: target, received: value};
+    }
+    if (sender !== wallet) return null;
+    if (target === receiptContract && /^0x5475b0b4[0-9a-f]{128}$/i.test(tx.input)) return {kind: 'RECEIPT_CALL'};
+    if (target === registry && tx.input.length >= 10) {
+      const walletTopic = '0x' + wallet.slice(2).padStart(64, '0');
+      const mint = receipt.logs.some(log => log.address.toLowerCase() === registry && log.topics.length === 4 &&
+        log.topics[0].toLowerCase() === TRANSFER && log.topics[1] === '0x' + '0'.repeat(64) &&
+        log.topics[2].toLowerCase() === walletTopic && log.data === '0x');
+      return {kind: mint ? 'AGENT_ID_MINT' : 'AGENT_ID_CALL'};
+    }
+
+    const transfer = TRANSFER_CALL.exec(tx.input);
+    if (transfer) {
+      const recipient = core.decodeAddress('0x' + transfer[1]).toLowerCase();
+      const amount = core.decodeUint('0x' + transfer[2]);
+      const [event] = receipt.logs;
+      if (recipient === sender || recipient === ZERO_ADDRESS || amount === 0n || receipt.logs.length !== 1 ||
+          event?.removed || event?.address?.toLowerCase() !== target || !Array.isArray(event.topics) || event.topics.length !== 3 ||
+          event.topics[0]?.toLowerCase() !== TRANSFER || core.decodeAddress(event.topics[1]).toLowerCase() !== sender ||
+          core.decodeAddress(event.topics[2]).toLowerCase() !== recipient || core.decodeUint(event.data) !== amount) return null;
+      return {kind: 'ERC20_SEND', recipient, spent: {token: target, amount}};
+    }
+
+    if (tx.input.length < 10) return null;
+    const movements = walletMovements(receipt.logs, sender);
+    if (!movements || movements.spent.size !== 1 || movements.received.size !== 1) return null;
+    const [[inputToken, inputAmount]] = movements.spent;
+    const [[outputToken, outputAmount]] = movements.received;
+    if (inputToken === outputToken || (inputToken !== USDT && outputToken !== USDT)) return null;
+    return {
+      kind: inputToken === USDT ? 'USDT_BUY' : 'USDT_SELL',
+      spent: {token: inputToken, amount: inputAmount},
+      received: {token: outputToken, amount: outputAmount},
+    };
+  }
+
+  function networkFee(receipt) {
+    return QUANTITY.test(receipt.gasUsed) && QUANTITY.test(receipt.effectiveGasPrice)
+      ? BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice) : null;
   }
 
   function formatAmount(amount, decimals) {
@@ -79,7 +202,49 @@
     return {checks, status: outcomes.includes('Mismatch') ? 'Mismatch' : outcomes.includes('Unknown') ? 'Unknown' : 'Match'};
   }
 
-  function createVerifier(request, registry) {
+  function normalizeSwapRule({maximum, token, minimum = ''}, kind = 'USDT_BUY') {
+    if (typeof maximum !== 'string' || typeof token !== 'string' || typeof minimum !== 'string') {
+      throw new Error('Enter a maximum spend and an output token contract.');
+    }
+    const outputToken = token.trim().toLowerCase();
+    const inputToken = kind === 'OPENFOUR_BUY' ? WBNB : USDT;
+    if (!ADDRESS.test(outputToken) || outputToken === ZERO_ADDRESS || outputToken === inputToken) {
+      throw new Error(`Enter the output token contract on BNB Chain. Pick a token other than ${kind === 'OPENFOUR_BUY' ? 'WBNB' : 'USDT'}.`);
+    }
+    const maximumRaw = parseAmount(maximum.trim(), 18);
+    const minimumText = minimum.trim();
+    const minimumRaw = minimumText ? parseAmount(minimumText, 36) : null;
+    if (maximumRaw === 0n || minimumRaw === 0n) throw new Error('Set a positive amount for each limit you use.');
+    if (maximumRaw >= (1n << 256n)) throw new Error('The maximum spend is too large.');
+    return {maximum: formatAmount(maximumRaw, 18), token: outputToken,
+      minimum: minimumRaw === null ? '' : formatAmount(minimumRaw, 36)};
+  }
+
+  function compareSwapRule(report, rule, kind = 'USDT_BUY') {
+    if (report.status !== 'OBSERVED' || report.assurance !== 'RPC_FINALIZED_READ' ||
+        report.chainId !== 56 || report.action?.kind !== kind) return null;
+    const {spent, received} = report.action;
+    const spendToken = kind === 'OPENFOUR_BUY' ? null : USDT;
+    const checks = {
+      spend: spent?.token === spendToken && typeof spent.amountRaw === 'string' && /^\d+$/.test(spent.amountRaw)
+        ? (BigInt(spent.amountRaw) <= parseAmount(rule.maximum, 18) ? 'MATCHED' : 'EXCEEDED') : 'UNKNOWN',
+      token: typeof received?.token === 'string' && ADDRESS.test(received.token)
+        ? (received.token.toLowerCase() === rule.token ? 'MATCHED' : 'MISMATCH') : 'UNKNOWN',
+    };
+    if (rule.minimum) {
+      checks.minimum = 'UNKNOWN';
+      if (checks.token === 'MATCHED' && Number.isInteger(received.decimals) && received.decimals >= 0 &&
+          received.decimals <= 36 && typeof received.amountRaw === 'string' && /^\d+$/.test(received.amountRaw)) {
+        const scaledAmount = BigInt(received.amountRaw) * 10n ** BigInt(36 - received.decimals);
+        checks.minimum = scaledAmount >= parseAmount(rule.minimum, 36) ? 'MATCHED' : 'BELOW';
+      }
+    }
+    const outcomes = Object.values(checks);
+    const mismatch = outcomes.some(outcome => outcome === 'EXCEEDED' || outcome === 'MISMATCH' || outcome === 'BELOW');
+    return {status: mismatch ? 'MISMATCH' : outcomes.includes('UNKNOWN') ? 'UNKNOWN' : 'MATCHED', checks};
+  }
+
+  function createVerifier(request, registry, receiptContract) {
     async function finalized() {
       const [chain, block] = await Promise.all([
         request('eth_chainId'), request('eth_getBlockByNumber', ['finalized', false]),
@@ -96,6 +261,7 @@
       if (canonical?.number !== number || canonical?.hash?.toLowerCase() !== hash.toLowerCase()) {
         throw new Error('The public chain data was inconsistent. Try another read later.');
       }
+      return canonical;
     }
 
     async function verifyProfile(profile, block) {
@@ -125,9 +291,19 @@
         throw new Error('The transaction and receipt could not be reconciled.');
       }
       if (BigInt(receipt.blockNumber) > BigInt(block.number)) return {status: 'PENDING', hash, tx};
-      await checkBlock(receipt.blockNumber, receipt.blockHash);
+      const included = await checkBlock(receipt.blockNumber, receipt.blockHash);
       if (receipt.status !== '0x0' && receipt.status !== '0x1') throw new Error('The receipt status is unavailable.');
-      return {status: receipt.status === '0x0' ? 'REVERTED' : 'FINALIZED', hash, tx, receipt};
+      return {status: receipt.status === '0x0' ? 'REVERTED' : 'FINALIZED', hash, tx, receipt, included};
+    }
+
+    async function tokenDecimals(token, blockNumber) {
+      try {
+        const value = core.decodeUint(await request('eth_call', [{to: token, data: '0x313ce567'}, blockNumber]));
+        return value <= 36n ? Number(value) : null;
+      } catch {
+        // An optional token decimals method can be absent.
+        return null;
+      }
     }
 
     async function summarize(record, sender) {
@@ -138,15 +314,8 @@
       const {receipt} = record;
       const movements = classify(record.tx, receipt, sender);
       if (!movements) return {status: 'OUT_OF_SCOPE', hash: record.hash};
-      let decimals = null;
-      try {
-        const value = core.decodeUint(await request('eth_call', [{to: movements.token, data: '0x313ce567'}, receipt.blockNumber]));
-        if (value <= 36n) decimals = Number(value);
-      } catch {
-        // An optional token decimals method can be absent.
-      }
-      const fee = QUANTITY.test(receipt.gasUsed) && QUANTITY.test(receipt.effectiveGasPrice)
-        ? BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice) : null;
+      const decimals = await tokenDecimals(movements.token, receipt.blockNumber);
+      const fee = networkFee(receipt);
       return {status: 'OBSERVED', hash: record.hash, block: receipt.blockNumber, fee, decimals, ...movements};
     }
 
@@ -169,6 +338,81 @@
       await verifyProfile(profile, block);
       await checkBlock(block.number, block.hash);
       return profile;
+    }
+
+    async function inspectActivity(input, expectedSender) {
+      const hash = transactionHash(input);
+      if (expectedSender !== undefined && !ADDRESS.test(expectedSender)) {
+        throw new Error('Enter a full public wallet address.');
+      }
+      const block = await finalized();
+      const record = await readTransaction(hash, block);
+      const sender = record.tx?.from.toLowerCase();
+      if (sender && expectedSender !== undefined && sender !== expectedSender.toLowerCase()) {
+        throw new Error('The transaction sender differs from the supplied wallet address.');
+      }
+      if (record.status === 'PENDING' || record.status === 'UNKNOWN') {
+        await checkBlock(block.number, block.hash);
+        return {status: record.status, chainId: 56, hash};
+      }
+
+      await verifyProfile({sender}, block);
+      const report = await summarizeActivity(record, block, sender);
+      await checkBlock(block.number, block.hash);
+      return report;
+    }
+
+    async function summarizeActivity(record, block, wallet) {
+      const {tx, receipt, hash, included} = record;
+      if (tx.to !== null && !ADDRESS.test(tx.to)) throw new Error('The transaction destination is unavailable.');
+      const action = record.status === 'FINALIZED'
+        ? describeActivity(tx, receipt, wallet, registry.toLowerCase(), receiptContract?.toLowerCase()) : null;
+      async function asset(movement) {
+        const {token, amount} = movement;
+        const decimals = token === null || token === USDT ? 18 : await tokenDecimals(token, receipt.blockNumber);
+        return {token, symbol: token === null ? 'BNB' : token === USDT ? 'USDT' : null,
+          amountRaw: amount.toString(), decimals, amount: decimals === null ? null : formatAmount(amount, decimals)};
+      }
+      const [spent, received] = await Promise.all([action?.spent ? asset(action.spent) : null,
+        action?.received ? asset(action.received) : null]);
+      const fee = networkFee(receipt);
+      const timestamp = QUANTITY.test(included.timestamp) && BigInt(included.timestamp) <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(BigInt(included.timestamp)) : null;
+      return {
+        status: action ? 'OBSERVED' : record.status === 'REVERTED' ? 'REVERTED' : 'OUT_OF_SCOPE',
+        assurance: 'RPC_FINALIZED_READ', chainId: 56, hash, sender: tx.from.toLowerCase(), target: tx.to?.toLowerCase() ?? null,
+        transactionBlock: receipt.blockNumber, transactionBlockHash: receipt.blockHash.toLowerCase(), timestamp,
+        holderCheckedAtBlock: block.number, feeWei: fee?.toString() ?? null,
+        feeBnb: fee === null ? null : formatAmount(fee, 18),
+        action: action ? {kind: action.kind, recipient: action.recipient ?? null, spent, received,
+          ...(action.launch ? {launch: action.launch} : {})} : null,
+      };
+    }
+
+    async function recentActivity(profile, findHashes) {
+      const block = await finalized();
+      await verifyProfile(profile, block);
+      const wallet = profile.sender.toLowerCase();
+      const hashes = await findHashes(wallet, MAX_CANDIDATES);
+      if (!Array.isArray(hashes) || hashes.length > MAX_CANDIDATES || hashes.some(hash => !HASH.test(hash))) {
+        throw new Error('The wallet history returned invalid transaction hashes.');
+      }
+      const unique = [...new Set(hashes.map(hash => hash.toLowerCase()))];
+      const candidates = await Promise.allSettled(unique.map(async hash => {
+        const record = await readTransaction(hash, block);
+        if (!record.receipt || (record.tx.from.toLowerCase() !== wallet && record.tx.to?.toLowerCase() !== wallet) ||
+            !QUANTITY.test(record.tx.transactionIndex) || record.tx.transactionIndex !== record.receipt.transactionIndex) return null;
+        const position = (BigInt(record.receipt.blockNumber) << 256n) + BigInt(record.tx.transactionIndex);
+        return {record, position};
+      }));
+      const verified = candidates.flatMap(candidate => candidate.status === 'fulfilled' && candidate.value ? [candidate.value] : []);
+      verified.sort((a, b) => a.position > b.position ? -1 : a.position < b.position ? 1 : 0);
+      const ambiguous = new Set(verified.filter((item, index) => verified[index + 1]?.position === item.position).map(item => item.position));
+      const summaries = await Promise.allSettled(verified.filter(item => !ambiguous.has(item.position)).slice(0, ACTIVITY_LIMIT)
+        .map(item => summarizeActivity(item.record, block, wallet)));
+      const entries = summaries.flatMap(summary => summary.status === 'fulfilled' ? [summary.value] : []);
+      await checkBlock(block.number, block.hash);
+      return {status: 'ACTIVITY', entries, partial: verified.length !== unique.length || ambiguous.size > 0 || entries.length !== summaries.length};
     }
 
     async function check(profile, input = '') {
@@ -208,8 +452,8 @@
       return report;
     }
 
-    return {setup, setupWallet, check};
+    return {setup, setupWallet, check, inspectActivity, recentActivity};
   }
 
-  return {createVerifier, compareApproved, formatAmount, USDT, TRANSFER};
+  return {createVerifier, compareApproved, normalizeSwapRule, compareSwapRule, formatAmount, USDT, TRANSFER, OPENFOUR_CORE};
 });

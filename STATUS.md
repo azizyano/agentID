@@ -1,3 +1,159 @@
+# Public OpenFour example — 2026-12-03
+
+Wallet activity includes **Try a public launch trade**, which replays the
+same finalized example directly from the public RPC. It skips wallet setup
+and preserves the current wallet and saved rules. The example displays
+its own evidence without evaluating any local buy rules.
+
+Ran the six standalone JavaScript suites with `node --test` (65 passed),
+`node --check apps/web/dist/swap/app.js` and `git diff --check`. The new
+fixture covers the example with no wallet and with a saved wallet and rule.
+
+---
+
+# OpenFour launch trade review — 2026-12-03
+
+Wallet activity recognizes direct BNB-funded buys on one documented
+OpenFour Agent ID Exclusive preset. It reconciles calldata, the trade
+event and the token transfer. The launch card shows the fill, BNB sent,
+event-reported BNB paid, trade fees and gas. A receipt without independent
+refund evidence leaves the refund unverified. The current per-wallet BNB
+rule checks reported payment, token contract and optional minimum.
+The JSON download includes only public evidence and its SHA-256 digest.
+
+Ran the six standalone JavaScript suites with `node --test` (64 passed),
+`node --check` for the page controller and checker, and `git diff --check`.
+Replayed one existing [public finalized buy](https://bscscan.com/tx/0xa18ee4223e26c242fd5a0f33be228fb5deb743e6592622aa17447ab8785de4b6)
+in the loopback browser. Its recorded payment was 0.048167720620689941 BNB,
+with 0.000349673332466941 BNB gas. The local 0.05 BNB rule and exact token
+matched. An archive limit left token decimals unavailable, so the card
+displayed raw units, and the refund remained unverified. The first block
+read failed closed and a retry with provider fallback completed. Rule
+minima and export integrity were exercised with fixtures.
+
+This change is local. The replay used public reads with no wallet actions.
+Next step is to try the review with a builder's existing trade and record
+where the receipt or provider data is incomplete.
+
+---
+
+# Binance Agent ID directory review — 2026-12-03
+
+Opened Binance's [Agent ID directory](https://web3.binance.com/en/agent-id).
+The featured section listed Four.meme, Flap, Gang, Jager, Corla and Agentic
+Coin. The directory asks for a live dApp, a verified open-source BNB Chain
+contract and Agent ID in the core flow. Its **List Your dApp** link opens
+the [Binance DApp portal](https://developers.binance.com/en/landingpage/dapps).
+The portal's self-listing manual describes a separate review and quality
+check. Binance Wallet's [Week 1 leaderboard](https://www.binance.com/en/square/post/392343733323161)
+ranked Agentic Coin first and Jager Agent second by early on-chain activity.
+That snapshot did not rank the directory or announce final award results.
+
+The proposed addition is a read-only launch trade receipt for one finalized
+OpenFour Agent ID Exclusive buy. The [launch preset documentation](https://github.com/four-meme-community/openfour-docs/blob/main/docs/mechanisms/binance-agent-id-exclusive.md)
+describes partial fills and refunds at the holding cap. The [integration guide](https://github.com/four-meme-community/openfour-docs/blob/main/docs/integration-guide.md)
+documents the trade event, quoted amount, actual token fill, and fee fields.
+Start with a direct native-funded trade on one verified deployment and
+preset. Use its finalized receipt to identify the holder, fill and fees.
+Leave native spend or refund unknown when the route or evidence cannot
+establish it. The existing receipt contract could later commit the reviewed
+report digests in a separate user-approved flow.
+
+Directory, leaderboard, and source review only. No code, listing submission,
+outreach or wallet action. Next step is one existing public trade replay
+before any listing claims about this feature. Ran `git diff --check`.
+
+---
+
+# Saved USDT buy rules — 2026-12-02
+
+Added a one-time rule editor to Wallet activity. A rule is stored per
+registry-checked Agent ID wallet in the browser. It checks the maximum USDT
+spend, exact output token contract and optional minimum against supported
+finalized USDT buys. Activity rows explain matches, mismatches and missing
+evidence using the current saved rule. Editing or removing a rule updates
+the loaded results without a network read.
+
+Ran the focused swap and receipt UI suites (43 passed), all standalone Node
+tests (61 passed), JavaScript syntax checks and `git diff --check`. Verified
+save, reload and removal in the loopback browser using the owner's public
+Agentic Wallet address. Its three indexed transactions included no supported
+USDT buy. Matched, mismatched and unknown trade outcomes, plus wallet changes,
+were verified with fixtures. The changes are local. Next check one existing
+finalized USDT buy with known limits before release claims.
+
+---
+
+# Agent ID product research — 2026-12-02
+
+Reviewed the active specification and activity implementation alongside
+[Binance's wallet history](https://github.com/binance/binance-skills-hub/blob/main/skills/binance-web3/binance-agentic-wallet/references/wallet-view.md),
+[AgentID Live](https://agentidlive.ai/), [MetaMask Agent Wallet](https://metamask.io/news/introducing-metamask-agent-wallet),
+[LI.FI's 12-wallet test](https://li.fi/knowledge-hub/testing-12-agentic-wallets-where-agent-payments-break-and-how-to-fix-them),
+and draft [ERC-8165](https://eips.ethereum.org/EIPS/eip-8165),
+[ERC-8004](https://eips.ethereum.org/EIPS/eip-8004), and
+[ERC-8404](https://eips.ethereum.org/EIPS/eip-8404).
+
+Proposed next feature is an optional saved swap rule for the verified Agent
+ID wallet. Compare exact assets, maximum input, and optional minimum output
+and gas cap against supported finalized transactions in Wallet activity.
+Keep the rule local and distinguish a comparison from proof of the original
+chat instruction or prior approval. An optional later receipt could attribute
+a report digest through the existing contract. Proposals and products already
+cover intent settlement, verification receipts, history, and wallet policy
+enforcement. The proposed differentiation is the independent after-action
+check for the user's existing Binance Agentic Wallet.
+
+Research only. No implementation, outreach or wallet interaction. Next
+validate against one existing finalized swap with known limits and compare
+time and correctness with the user's usual Binance and explorer workflow.
+Ran `git diff --check`.
+
+---
+
+# Automatic wallet activity — 2026-12-02
+
+The existing swap page is now **Wallet activity**. It automatically checks
+the shared Agent ID holder address and loads up to three recent finalized
+transactions. A separate Agentic Wallet can be selected once by public
+address or by one past transaction. The page discovers candidate hashes
+through Binplorer, then checks direct wallet involvement, finality, receipt
+consistency and chain order through BNB Chain RPC. It leaves unverified
+entries out and labels incomplete history. The existing USDT buy comparison
+remains available as an optional detail.
+
+Ran all standalone JavaScript tests with `node --test` (59 passed), syntax
+checks, and `git diff --check`. The loopback browser used the owner's public
+address ending `3670` without opening a wallet. It displayed the existing
+VeriAbstain receipt, the Agent ID mint event, and an incoming 0.01 BNB
+transfer. Reload loaded the same results automatically. PublicNode returned
+HTTP 403 for the historical receipt reads, so the page now uses the BNB
+Chain DataSeed endpoint first for receipts. The installed-wallet path used
+fixtures. The changes are local. Confirm an appropriate Binplorer quota
+before a wider hosted release.
+
+---
+
+# Agent ID transaction inspector — 2026-12-02
+
+Added `tools/inspect_agent_transaction.cjs` for read-only reconciliation of
+one public BNB Chain transaction. It checks the canonical receipt and current
+finalized Agent ID holder balance, reports either direction of a simple USDT
+swap, and recognizes direct BNB and ERC-20 sends. The result records asset
+amounts, recipient for a send, network fee when present, and a distinct
+status for unknown, pending, reverted, and out-of-scope activity. The
+existing browser flow continues to use its previous swap scope.
+
+Ran `node --test tests/js/swap_checker_test.cjs tests/js/mvp_ui_test.cjs`
+(39 passed), JavaScript syntax checks, CLI help and invalid-input checks,
+and `git diff --check`. A read-only CLI check of the existing public
+VeriAbstain receipt could not reach the RPC. Direct Node DNS checks returned
+`ENOTFOUND` for both public endpoint hostnames. Successful activity patterns
+were verified with fixtures. Next step is a real read-only swap and transfer
+sample. A UI change requires the owner's prior approval.
+
+---
+
 # Project completeness review — 2026-12-01
 
 Compared the original master brief, active specification, build plan and

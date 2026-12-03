@@ -108,15 +108,39 @@ compatibility case. Anyone can run the compatibility check.
 The Innovation Award has a separate on-chain participation threshold. Local
 diagnostics and fixtures produce no qualifying interaction. [Hackathon rules](https://www.binance.com/en/support/announcement/detail/95f5dbe0ea674a48a739b59e046648bf)
 
-## Verify a USDT swap
+## See recent wallet activity
 
-Select **Verify swap** on the homepage. If MetaMask or another browser
-wallet already shares an address with VeriAbstain, the page checks its
-Agent ID and looks for a recent supported BNB Chain swap automatically.
-If the browser cannot expose your Agentic Wallet, paste a finalized
-public transaction it sent once. You can also enter a specific
-hash. Add approved amounts and token contract only when you want an
-independent comparison against what you approved. [Swap check guide](apps/web/README.md#verify-a-swap)
+Select **Wallet activity** on the homepage. It checks the shared wallet for
+an Agent ID and automatically summarizes up to three recent finalized BNB
+Chain transactions. If your Agentic Wallet is separate, save its public
+address once. **Compare a specific USDT buy** is available when you want to
+check a trade against approved limits. [Wallet activity guide](apps/web/README.md#wallet-activity-and-swap-comparison)
+
+Use **Set a buy rule** to save a maximum trade spend, exact output token
+contract and optional minimum received. Save separate rules for supported
+USDT buys and OpenFour launch buys. Wallet activity applies the current rule
+for each type when a supported finalized buy appears.
+
+**Review launch trade** shows the token fill, event-reported BNB paid,
+fees and whether the receipt establishes a refund for a direct BNB-funded
+OpenFour Agent ID Exclusive buy. You can download the public evidence and
+its SHA-256 digest from the card. [Wallet activity guide](apps/web/README.md#wallet-activity-and-swap-comparison)
+
+## Inspect a buy, sell, or send locally
+
+Give the read-only tool a BscScan transaction link or hash from your Agent ID
+wallet. It reports the asset amounts and network fee for supported USDT
+buys, USDT sells, and OpenFour launch buys. For simple BNB and ERC-20 sends,
+it reports the recipient and amount. Add
+`--wallet` with your public address to check that it matches the sender.
+
+```powershell
+node tools/inspect_agent_transaction.cjs 'PASTE_PUBLIC_TRANSACTION_HASH_OR_LINK'
+```
+
+The inspector uses public BNB Chain RPC and the official holder registry.
+It reports pending, reverted, and out-of-scope transactions separately.
+[Supported patterns and output](docs/PROJECT_SPEC.md#inspect-a-finalized-buy-sell-or-send-locally)
 
 ## Test the existing components
 
@@ -124,7 +148,7 @@ Use the [locked Python environment](docs/RUNNING.md#recreate-the-environment) an
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
-node --test tests/js/mvp_contract_test.cjs tests/js/mvp_deploy_browser_test.cjs tests/js/mvp_deployment_test.cjs tests/js/mvp_ui_test.cjs tests/js/provider_submit_startup_test.cjs
+node --test tests/js/mvp_contract_test.cjs tests/js/mvp_deploy_browser_test.cjs tests/js/mvp_deployment_test.cjs tests/js/mvp_ui_test.cjs tests/js/provider_submit_startup_test.cjs tests/js/swap_checker_test.cjs
 ```
 
 The suites cover diagnostics, evidence validation, receipt preparation and

@@ -7,8 +7,13 @@
   const {discover, exposedAddresses} = globalThis.VeriAbstainWalletProvider;
   const $ = id => document.getElementById(id);
   const storageKey = 'veriabstain.ownSwapAgent';
+  const ruleTypes = {
+    USDT_BUY: {unit: 'USDT', label: 'USDT buy', keyPrefix: 'veriabstain.swapRule.v1.'},
+    OPENFOUR_BUY: {unit: 'BNB', label: 'OpenFour launch buy', keyPrefix: 'veriabstain.launchRule.v1.'},
+  };
   const swapWalletKey = 'veriabstain.swapWalletHandoff';
   const disconnectKey = 'veriabstain.walletDisconnected';
+  const launchExampleHash = '0xa18ee4223e26c242fd5a0f33be228fb5deb743e6592622aa17447ab8785de4b6';
   const addressPattern = /^0x[0-9a-f]{40}$/i;
   const methods = new Set([
     'eth_chainId', 'eth_getBlockByNumber', 'eth_getTransactionByHash', 'eth_getTransactionReceipt',
@@ -19,6 +24,10 @@
   let savedProfile = null;
   let connectedAddress;
   let currentReport = null;
+  let currentActivity = [];
+  let currentActivityIsExample = false;
+  let savedRules = {};
+  let ruleKind = 'USDT_BUY';
   let busy = false;
   let revision = 0;
 
@@ -28,34 +37,62 @@
     REVERTED: 'The finalized transaction reverted.',
     UNKNOWN: 'The public RPC could not locate that transaction.',
     OUT_OF_SCOPE: 'This receipt is outside the supported pattern of one USDT debit and one other token credit.',
+    LAUNCH_OUT_OF_SCOPE: 'This receipt did not establish a direct BNB-funded OpenFour Agent ID Exclusive buy.',
     NO_RECENT_MATCH: 'No supported USDT swap was found in the last 5,000 finalized blocks. You can check a specific hash.',
     RECENT_UNKNOWN: 'The recent search was inconclusive. Check a specific transaction hash.',
   };
 
   async function publicRead(method, params = []) {
     if (!methods.has(method)) throw new Error('Unsupported read.');
-    try {
-      const response = await fetch('https://bsc-rpc.publicnode.com/', {
-        method: 'POST',
-        credentials: 'omit',
-        redirect: 'error',
-        headers: {'Content-Type': 'application/json'},
-        signal: globalThis.AbortSignal?.timeout?.(10_000),
-        body: JSON.stringify({jsonrpc: '2.0', id: 1, method, params}),
-      });
-      if (response.ok) {
-        const result = await response.json();
-        if (result?.jsonrpc === '2.0' && result.id === 1 && !result.error && Object.hasOwn(result, 'result')) {
-          return result.result;
+    const endpoints = method === 'eth_getTransactionReceipt'
+      ? ['https://bsc-dataseed.bnbchain.org/', 'https://bsc-rpc.publicnode.com/']
+      : ['https://bsc-rpc.publicnode.com/', 'https://bsc-dataseed.bnbchain.org/'];
+    for (const endpoint of endpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          credentials: 'omit',
+          redirect: 'error',
+          headers: {'Content-Type': 'application/json'},
+          signal: globalThis.AbortSignal?.timeout?.(10_000),
+          body: JSON.stringify({jsonrpc: '2.0', id: 1, method, params}),
+        });
+        if (response.ok) {
+          const result = await response.json();
+          if (result?.jsonrpc === '2.0' && result.id === 1 && !result.error && Object.hasOwn(result, 'result')) {
+            if (method === 'eth_getBlockByNumber' && result.result === null) continue;
+            return result.result;
+          }
         }
+      } catch {
+        // Try the other public provider when a read is unavailable.
       }
-    } catch {
-      // The public endpoint may be unreachable in this browser.
     }
     throw new Error('Public BNB Chain data is temporarily unavailable.');
   }
 
-  const verifier = swap.createVerifier(publicRead, cfg.officialRegistry);
+  const verifier = swap.createVerifier(publicRead, cfg.officialRegistry, cfg.contractAddress);
+
+  async function findActivityHashes(wallet, limit) {
+    const url = new URL(`https://api.binplorer.com/getAddressTransactions/${wallet}`);
+    url.search = new URLSearchParams({apiKey: 'freekey', limit: String(limit), showZeroValues: 'true'});
+    try {
+      const response = await fetch(url, {
+        credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: globalThis.AbortSignal?.timeout?.(8_000),
+      });
+      if (response.ok) {
+        const rows = await response.json();
+        if (Array.isArray(rows)) return rows.map(row => row?.hash);
+      }
+    } catch {
+      // An unavailable index does not imply an empty wallet history.
+    }
+    throw new Error('The wallet history provider is unavailable. Try refreshing later.');
+  }
+
+  function loadActivity(wallet) {
+    return verifier.recentActivity(wallet, findActivityHashes);
+  }
 
   function displayProfile() {
     $('setup').hidden = Boolean(profile);
@@ -80,20 +117,229 @@
     profile = selected;
     profileSource = source;
     $('lookup').reset();
+    $('launch-lookup').reset();
+    loadSwapRule();
     displayProfile();
+  }
+
+  function ruleStorageKey(kind) {
+    return ruleTypes[kind].keyPrefix + profile.sender.toLowerCase();
+  }
+
+  function renderSwapRule() {
+    const rule = savedRules[ruleKind];
+    const {unit, label} = ruleTypes[ruleKind];
+    const count = Object.keys(savedRules).length;
+    $('swap-rule-heading').textContent = count ? `Buy rules (${count} saved)` : 'Set a buy rule';
+    $('swap-rule-kind').value = ruleKind;
+    $('swap-rule-spend-label').textContent = `Maximum trade spend (${unit})`;
+    $('swap-rule-maximum').placeholder = unit === 'BNB' ? '0.02' : '10';
+    $('swap-rule-summary').textContent = rule
+      ? `Up to ${rule.maximum} ${unit} per buy for token ${core.shorten(rule.token)}. Saved in this browser.`
+      : `Check finalized activity against your current ${label} rule. It stays in this browser.`;
+    $('swap-rule-maximum').value = rule?.maximum ?? '';
+    $('swap-rule-token').value = rule?.token ?? '';
+    $('swap-rule-minimum').value = rule?.minimum ?? '';
+    $('swap-rule-remove').hidden = !rule;
+  }
+
+  function loadSwapRule() {
+    savedRules = {};
+    $('swap-rule-editor').open = false;
+    $('swap-rule-status').textContent = '';
+    if (profile) {
+      for (const kind of Object.keys(ruleTypes)) {
+        try {
+          const raw = localStorage.getItem(ruleStorageKey(kind));
+          if (raw !== null) savedRules[kind] = swap.normalizeSwapRule(JSON.parse(raw), kind);
+        } catch {
+          $('swap-rule-status').textContent = 'A saved rule could not be loaded.';
+        }
+      }
+    }
+    ruleKind = savedRules.OPENFOUR_BUY && !savedRules.USDT_BUY ? 'OPENFOUR_BUY' : 'USDT_BUY';
+    renderSwapRule();
   }
 
   function resetReport(message) {
     currentReport = null;
+    currentActivity = [];
+    currentActivityIsExample = false;
     $('report-state').textContent = message;
     $('observed').hidden = true;
     $('explorer').hidden = true;
+    $('activity-list').replaceChildren();
+    $('activity-list').hidden = true;
     $('compare').reset();
     $('compare-section').open = false;
     $('comparison').textContent = '';
   }
 
+  function assetLabel(asset) {
+    const name = asset.symbol ?? `token ${core.shorten(asset.token)}`;
+    return asset.amount === null ? `${asset.amountRaw} raw units of ${name}` : `${asset.amount} ${name}`;
+  }
+
+  function activityText(entry) {
+    if (entry.status === 'REVERTED') return ['Transaction reverted', 'The call failed on-chain. The sender may still have paid gas.'];
+    const action = entry.action;
+    switch (action?.kind) {
+      case 'USDT_BUY':
+      case 'USDT_SELL':
+        return [action.kind === 'USDT_BUY' ? 'Bought with USDT' : 'Sold for USDT',
+          `Spent ${assetLabel(action.spent)}. Received ${assetLabel(action.received)}.`];
+      case 'OPENFOUR_BUY':
+        return ['OpenFour launch buy', `Trade reported ${assetLabel(action.spent)} paid. Received ${assetLabel(action.received)}.`];
+      case 'BNB_SEND':
+      case 'ERC20_SEND':
+        return ['Sent funds', `Sent ${assetLabel(action.spent)} to ${action.recipient}.`];
+      case 'BNB_RECEIVE':
+        return ['Received BNB', `Received ${assetLabel(action.received)} from ${core.shorten(entry.sender)}.`];
+      case 'AGENT_ID_MINT':
+        return ['Agent ID minted', 'The official registry emitted a mint event for this wallet.'];
+      case 'AGENT_ID_CALL':
+        return ['Agent ID registry call', 'This wallet completed a call to the official Agent ID registry.'];
+      case 'RECEIPT_CALL':
+        return ['VeriAbstain receipt', 'The wallet’s receipt call finalized on BNB Chain.'];
+      default:
+        return ['Other finalized transaction', 'Open BscScan for details of this action.'];
+    }
+  }
+
+  function appendActivityRule(row, entry) {
+    const kind = entry.action?.kind;
+    const savedRule = savedRules[kind];
+    if (!savedRule || entry.sender !== profile?.sender) return;
+    const result = swap.compareSwapRule(entry, savedRule, kind);
+    if (!result) return;
+    const {checks, status} = result;
+    const labels = {MATCHED: 'Matched saved rule', MISMATCH: 'Saved rule mismatch', UNKNOWN: 'Saved rule check incomplete'};
+    const unit = ruleTypes[kind].unit;
+    const spend = {MATCHED: `Within ${savedRule.maximum} ${unit} cap`, EXCEEDED: `Over ${savedRule.maximum} ${unit} cap`, UNKNOWN: 'Spend unknown'};
+    const token = {MATCHED: 'Expected token received', MISMATCH: 'Different token received', UNKNOWN: 'Output token unknown'};
+    const minimum = {MATCHED: 'Minimum met', BELOW: `Below ${savedRule.minimum} token minimum`, UNKNOWN: 'Minimum unverified'};
+    const findings = [spend[checks.spend], token[checks.token]];
+    if (checks.minimum) findings.push(minimum[checks.minimum]);
+    const summary = document.createElement('p');
+    const label = document.createElement('strong');
+    label.textContent = labels[status];
+    summary.className = 'activity-rule';
+    summary.dataset.result = status.toLowerCase();
+    summary.append(label, ` · ${findings.join(' · ')}`);
+    row.append(summary);
+  }
+
+  async function downloadLaunchEvidence(entry) {
+    const evidence = core.canonical({schema: 'veriabstain.openfour-launch.v1', ...entry});
+    const sha256 = await core.sha256Hex(evidence);
+    const download = document.createElement('a');
+    // Preserve the exact evidence serialization used for the digest.
+    const payload = `{"sha256":"${sha256}","evidence":${evidence}}\n`;
+    const url = URL.createObjectURL(new Blob([payload], {type: 'application/json'}));
+    download.href = url;
+    download.download = `veriabstain-launch-${entry.hash.slice(2, 14)}.json`;
+    try {
+      download.click();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  function appendLaunchReview(row, entry) {
+    const {launch, received, spent} = entry.action;
+    const bnb = amount => `${swap.formatAmount(amount, 18)} BNB`;
+    const details = document.createElement('details');
+    details.className = 'compare-details';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Review launch trade';
+    const data = document.createElement('dl');
+    data.className = 'swap-details';
+    const amount = raw => received.decimals === null ? `${raw} raw units` : swap.formatAmount(raw, received.decimals);
+    const fields = [
+      ['Agent ID wallet', entry.sender],
+      ['Token contract', received.token],
+      ['Tokens filled', amount(received.amountRaw)],
+      ['BNB sent', bnb(launch.sentWei)],
+      ['BNB paid (trade event)', assetLabel(spent)],
+      ['Trade fees included in BNB paid', bnb(launch.tradeFeeWei)],
+      ['Network gas fee', entry.feeBnb === null ? 'Unavailable' : `${entry.feeBnb} BNB`],
+      ['Refund', 'Unverified from the transaction receipt'],
+    ];
+    if (launch.requestedAmountRaw !== null) fields.splice(3, 0, ['Tokens requested', amount(launch.requestedAmountRaw)]);
+    if (launch.sentMinusReportedPaidWei !== '0') fields.push(['BNB sent minus reported paid', bnb(launch.sentMinusReportedPaidWei)]);
+    for (const [label, value] of fields) {
+      const item = document.createElement('div');
+      const term = document.createElement('dt');
+      const definition = document.createElement('dd');
+      term.textContent = label;
+      definition.textContent = value;
+      item.append(term, definition);
+      data.append(item);
+    }
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'RPC_FINALIZED_READ · The saved BNB rule uses the trade event’s reported payment. Gas is shown separately.';
+    const button = document.createElement('button');
+    button.className = 'button secondary';
+    button.type = 'button';
+    button.textContent = 'Download evidence';
+    const status = document.createElement('p');
+    status.className = 'notice';
+    status.setAttribute('role', 'status');
+    button.addEventListener('click', async () => {
+      try {
+        await downloadLaunchEvidence(entry);
+        status.textContent = '';
+      } catch {
+        status.textContent = 'The evidence could not be downloaded in this browser.';
+      }
+    });
+    details.append(summary, data, note, button, status);
+    row.append(details);
+  }
+
+  function activityRow(entry) {
+    const row = document.createElement('li');
+    const link = document.createElement('a');
+    const summary = document.createElement('p');
+    const detail = document.createElement('p');
+    const [title, message] = activityText(entry);
+    link.textContent = title;
+    link.href = `https://bscscan.com/tx/${entry.hash}`;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    summary.textContent = message;
+    const time = new Date(entry.timestamp * 1000);
+    const when = entry.timestamp !== null && Number.isFinite(time.getTime())
+      ? time.toLocaleString() : `Block ${BigInt(entry.transactionBlock).toLocaleString()}`;
+    const gas = entry.feeBnb === null ? 'Gas fee unavailable' : `Sender gas fee ${entry.feeBnb} BNB`;
+    detail.textContent = `${when} · ${gas}`;
+    detail.className = 'muted';
+    row.append(link, summary, detail);
+    if (!currentActivityIsExample) appendActivityRule(row, entry);
+    if (entry.action?.kind === 'OPENFOUR_BUY') appendLaunchReview(row, entry);
+    return row;
+  }
+
+  function renderActivityEntries() {
+    $('activity-list').replaceChildren(...currentActivity.map(activityRow));
+    $('activity-list').hidden = currentActivity.length === 0;
+  }
+
+  function displayActivity(report) {
+    const count = report.entries.length;
+    const message = report.example ? 'Public example · Finalized OpenFour launch trade.'
+      : report.launchLookup ? 'Finalized OpenFour launch trade.'
+      : count ? `${count} recent finalized ${count === 1 ? 'transaction' : 'transactions'}.`
+      : 'No indexed transactions could be verified for this wallet.';
+    resetReport(message + (report.partial ? ' Some history entries could not be verified yet.' : ''));
+    currentActivity = report.entries;
+    currentActivityIsExample = Boolean(report.example);
+    renderActivityEntries();
+  }
+
   function displayReport(report) {
+    if (report.status === 'ACTIVITY') return displayActivity(report);
     resetReport(statusMessages[report.status]);
     if (report.hash) {
       $('explorer').href = 'https://bscscan.com/tx/' + report.hash;
@@ -115,7 +361,8 @@
     const isCurrent = () => id === revision;
     busy = true;
     $('report').setAttribute('aria-busy', 'true');
-    const controls = ['setup-button', 'recent-button', 'lookup-button', 'forget'];
+    const controls = ['setup-button', 'recent-button', 'lookup-button', 'launch-lookup-button', 'launch-example',
+      'forget', 'swap-rule-save', 'swap-rule-remove'];
     controls.forEach(id => { $(id).disabled = true; });
     $('status').textContent = '';
     $('status').dataset.tone = 'neutral';
@@ -141,6 +388,15 @@
     }
   }
 
+  async function reviewLaunch(input, sender, example = false) {
+    const entry = await verifier.inspectActivity(input, sender);
+    if (entry.action?.kind === 'OPENFOUR_BUY') {
+      return {status: 'ACTIVITY', entries: [entry], partial: false, launchLookup: true, example};
+    }
+    return ['PENDING', 'UNKNOWN', 'REVERTED'].includes(entry.status) ? entry
+      : {status: 'LAUNCH_OUT_OF_SCOPE', hash: entry.hash};
+  }
+
   function applyWalletAccounts(accounts, preferred = null) {
     const exposed = exposedAddresses(accounts);
     const candidate = exposed.includes(preferred) ? preferred : exposed[0] ?? null;
@@ -153,7 +409,7 @@
           const connected = await verifier.setupWallet(candidate);
           if (!isCurrent()) return null;
           selectProfile(connected, 'connected');
-          return await verifier.check(connected);
+          return await loadActivity(connected);
         } catch (error) {
           if (error.code !== 'NO_AGENT_ID') throw error;
           if (!isCurrent()) return null;
@@ -162,25 +418,78 @@
         }
       }
       if (!savedProfile) return null;
-      selectProfile(savedProfile, 'saved');
-      return verifier.check(savedProfile);
+      const saved = await verifier.setupWallet(savedProfile.sender);
+      if (!isCurrent()) return null;
+      selectProfile(saved, 'saved');
+      return loadActivity(saved);
     }, true);
   }
 
   $('setup').addEventListener('submit', event => {
     event.preventDefault();
     void run(async isCurrent => {
-      const setup = await verifier.setup($('setup-hash').value);
+      const input = $('setup-hash').value.trim();
+      const selected = addressPattern.test(input) ? await verifier.setupWallet(input) : (await verifier.setup(input)).profile;
       if (!isCurrent()) return null;
-      rememberProfile(setup.profile);
-      return setup.report.status === 'OBSERVED' ? setup.report : verifier.check(profile);
+      rememberProfile(selected);
+      return loadActivity(selected);
     });
   });
-  $('recent-button').addEventListener('click', () => void run(() => verifier.check(profile)));
+  $('recent-button').addEventListener('click', () => void run(() => loadActivity(profile)));
+  $('swap-rule-kind').addEventListener('change', () => {
+    const kind = $('swap-rule-kind').value;
+    if (!Object.hasOwn(ruleTypes, kind)) return;
+    ruleKind = kind;
+    $('swap-rule-status').textContent = '';
+    renderSwapRule();
+  });
+  $('swap-rule-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!profile || busy) return;
+    const status = $('swap-rule-status');
+    let rule;
+    try {
+      rule = swap.normalizeSwapRule({maximum: $('swap-rule-maximum').value,
+        token: $('swap-rule-token').value, minimum: $('swap-rule-minimum').value}, ruleKind);
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    try {
+      localStorage.setItem(ruleStorageKey(ruleKind), JSON.stringify(rule));
+    } catch {
+      status.textContent = 'This browser could not save your rule.';
+      return;
+    }
+    savedRules[ruleKind] = rule;
+    renderSwapRule();
+    renderActivityEntries();
+    $('swap-rule-editor').open = false;
+    status.textContent = `Rule saved for supported ${ruleTypes[ruleKind].label}s.`;
+  });
+  $('swap-rule-remove').addEventListener('click', () => {
+    if (!profile || busy || !savedRules[ruleKind]) return;
+    try {
+      localStorage.removeItem(ruleStorageKey(ruleKind));
+    } catch {
+      $('swap-rule-status').textContent = 'This browser could not remove your rule.';
+      return;
+    }
+    delete savedRules[ruleKind];
+    renderSwapRule();
+    renderActivityEntries();
+    $('swap-rule-status').textContent = 'Rule removed.';
+  });
   $('lookup').addEventListener('submit', event => {
     event.preventDefault();
     void run(() => verifier.check(profile, $('lookup-hash').value));
   });
+  $('launch-lookup').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!profile) return;
+    void run(() => reviewLaunch($('launch-lookup-hash').value, profile.sender));
+  });
+  $('launch-example').addEventListener('click', () => void run(() => reviewLaunch(launchExampleHash, undefined, true)));
   $('forget').addEventListener('click', () => {
     try {
       localStorage.removeItem(storageKey);
