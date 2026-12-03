@@ -1,3 +1,19 @@
+# OpenFour amount display — 2026-12-03
+
+Pushed `fc2367d` to `origin/master` and confirmed Vercel served both updated
+scripts. The live public example displayed about 0.04817 BNB paid, about
+0.00035 BNB gas and 10,000,000 tokens using current decimals. Expanded
+details showed exact BNB amounts and the exact raw fill. Historical
+precision was unavailable for this trade. The export stores the current
+precision with its finalized block, and saved minimums still require
+trade-block precision.
+
+Ran the six standalone Node test files (66 passed), `node --check` on both
+updated scripts and `git diff --check`. Replayed the live example with public
+reads. No wallet action was needed.
+
+---
+
 # OpenFour production release — 2026-12-03
 
 Pushed commit `5b769d9` to `origin/master`. Vercel served the homepage,
