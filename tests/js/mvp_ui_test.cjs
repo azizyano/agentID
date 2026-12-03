@@ -279,16 +279,26 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     isMetaMask: true,
     async request({method}) {
       otherProviderCalls.push(method);
-      return [otherWallet];
+      return method === 'eth_chainId' ? config.chainIdHex : [otherWallet];
     },
   };
+  const duplicateProviderCalls = [];
+  const requestAlias = async ({method}) => {
+    duplicateProviderCalls.push(method);
+    return [otherWallet];
+  };
+  const metaMaskInjected = {isMetaMask: true, request: requestAlias};
+  const binanceAnnounced = {request: requestAlias};
   const context = {
     globalThis: null,
-    ethereum: multiWallet ? metaMask : !agentic || agenticConnected ? provider : undefined,
+    ethereum: multiWallet ? {providers: [binanceAnnounced, metaMaskInjected]} : !agentic || agenticConnected ? provider : undefined,
     binancew3w: multiWallet ? {ethereum: provider} : undefined,
     addEventListener(name, handler) { windowEvents[name] = handler; },
     dispatchEvent(event) {
       if (multiWallet && event.type === 'eip6963:requestProvider') {
+        windowEvents['eip6963:announceProvider']({detail: {
+          info: {uuid: 'binance', rdns: 'com.binance.wallet', name: 'Binance Wallet'}, provider: binanceAnnounced,
+        }});
         windowEvents['eip6963:announceProvider']({detail: {
           info: {uuid: 'metamask', rdns: 'io.metamask', name: 'MetaMask'}, provider: metaMask,
         }});
@@ -358,6 +368,15 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     assert.equal(get('agentic-connected-address').textContent, participant);
     assert.equal(tabSession.get('veriabstain.walletProvider'), 'binance-wallet');
     assert.deepEqual(otherProviderCalls, []);
+    assert.equal(calls.filter(call => call.method === 'eth_requestAccounts').length, 1);
+    await handlers['header-wallet:click']();
+    get('wallet-provider-select').value = 'announced:io.metamask';
+    await handlers['header-wallet:click']();
+    assert.equal(get('wallet-account-provider').textContent, 'MetaMask');
+    assert.equal(get('wallet-account-address').textContent, otherWallet);
+    assert.equal(tabSession.get('veriabstain.walletProvider'), 'announced:io.metamask');
+    assert.deepEqual(otherProviderCalls, ['eth_requestAccounts', 'eth_chainId']);
+    assert.deepEqual(duplicateProviderCalls, []);
     assert.equal(calls.filter(call => call.method === 'eth_requestAccounts').length, 1);
     return;
   }

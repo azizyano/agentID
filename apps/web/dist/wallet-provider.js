@@ -26,16 +26,30 @@
       const binance = globalThis.binancew3w?.ethereum ?? globalThis.BinanceChain;
       const legacy = globalThis.ethereum;
       const injected = Array.isArray(legacy?.providers) ? legacy.providers : [legacy];
-      // Prefer the named provider over aliases for the same injected object.
       add(binance, 'binance-wallet', 'Binance Wallet');
       const announcements = [...announced.values()];
+      const binanceAnnouncements = announcements.filter(({info}) =>
+        info.rdns === 'com.binance.wallet' && info.name.toLowerCase() === 'binance wallet');
+      const namedBinance = choices.length > 0;
+      // Keep the existing Binance connection when its announcement is an alternate entry point.
+      const binanceAlias = namedBinance && binanceAnnouncements.length === 1 ? binanceAnnouncements[0] : null;
+      if (binanceAlias) seen.add(binanceAlias.provider);
+      const announcedMetaMask = announcements.some(({info}) =>
+        info.rdns === 'io.metamask' && info.name.toLowerCase() === 'metamask');
       for (const {info, provider} of announcements) {
         const sharedName = announcements.some(other => other.provider !== provider && other.info.rdns === info.rdns);
         const key = sharedName ? `announced:${info.uuid}` : `announced:${info.rdns}`;
         add(provider, key, info.name);
       }
       injected.forEach((provider, index) => {
-        add(provider, `injected:${index}`, provider?.isMetaMask ? 'MetaMask (injected)' : 'Browser wallet');
+        // Legacy flags are used only to omit redundant compatibility entries.
+        if (provider?.isBinance === true) {
+          if (!namedBinance && binanceAnnouncements.length === 0) add(provider, `injected:${index}`, 'Binance Wallet');
+        } else if (provider?.isMetaMask === true) {
+          if (!announcedMetaMask) add(provider, `injected:${index}`, 'MetaMask');
+        } else {
+          add(provider, `injected:${index}`, 'Browser wallet');
+        }
       });
       return choices;
     }

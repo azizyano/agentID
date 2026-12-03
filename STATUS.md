@@ -1,3 +1,18 @@
+# Duplicate wallet entries — 2026-12-03
+
+The wallet picker shows one Binance Wallet and one MetaMask entry when the
+same extensions surface through both discovery interfaces. Binance's named
+connection retains its existing key. MetaMask uses its announced connection
+when available, with the legacy option available as a fallback.
+
+The UI fixture recreated two providers with separate alias objects and
+checked that choosing either wallet requested accounts from its selected
+provider. Ran all six standalone Node suites (66 passed), `node --check`
+on `wallet-provider.js`, and `git diff --check`. The fix is local pending
+approval for the production release.
+
+---
+
 # OpenFour amount display — 2026-12-03
 
 Pushed `fc2367d` to `origin/master` and confirmed Vercel served both updated
