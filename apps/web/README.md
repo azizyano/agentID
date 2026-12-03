@@ -156,6 +156,10 @@ includes no backend, account system, credential handling or private uploads.
 
 **Try a public launch trade** replays an existing buy without connecting a
 wallet, changing a saved wallet or applying a local buy rule.
+Amounts in the activity summary may be rounded. The expanded review retains
+exact values and raw token units. When the trade-block precision is unavailable,
+the card labels a token count scaled using current finalized decimals. A saved
+token minimum still requires the trade-block precision.
 
 The page sends the public address to Binplorer for up to eight indexed
 transaction hashes. Public BNB Chain RPC reconciles the selected wallet,

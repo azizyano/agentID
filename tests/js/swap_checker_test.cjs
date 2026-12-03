@@ -43,7 +43,7 @@ function launchActivity({exact = false, trader = wallet, emitter = swap.OPENFOUR
 }
 
 function fixture({sender = wallet, holder = true, pending = false, unknown = false, extra = [], noHistory = false,
-  inconsistent = false, activity, activities = {}, receiptContract, chain = '0x38'} = {}) {
+  inconsistent = false, activity, activities = {}, receiptContract, chain = '0x38', decimals = 6n, currentDecimals = null} = {}) {
   const calls = [];
   const outgoing = transfer(swap.USDT, wallet, router, 10n * 10n ** 18n);
   const output = transfer(token, router, wallet, 2_500_000n);
@@ -80,8 +80,9 @@ function fixture({sender = wallet, holder = true, pending = false, unknown = fal
         }
         assert.equal(first.to, token);
         assert.equal(first.data, '0x313ce567');
+        if (second === finalized.number) return currentDecimals === null ? '0x' : word(currentDecimals);
         assert.equal(second, included.number);
-        return word(6n);
+        return decimals === null ? '0x' : word(decimals);
       default: assert.fail(`Unexpected method ${method}`);
     }
   }
@@ -470,6 +471,37 @@ test('the public launch example works without a wallet or local rule', async () 
     assert.equal(ui.storage.get('veriabstain.ownSwapAgent'), saved && JSON.stringify({sender: saved}));
   }
   assert.deepEqual(requests, [[exampleHash, undefined], [exampleHash, undefined]]);
+});
+
+test('current precision labels a readable launch fill while the historical minimum remains unknown', async () => {
+  const activity = launchActivity();
+  const {reader} = fixture({activity, decimals: null, currentDecimals: 3n});
+  const launch = await reader.inspectActivity(swapHash, wallet);
+  assert.equal(launch.action.received.amountRaw, '2500000');
+  assert.equal(launch.action.received.decimals, null);
+  assert.equal(launch.action.received.amount, null);
+  assert.deepEqual(launch.action.received.currentDecimals,
+    {value: 3, blockNumber: finalized.number, blockHash: finalized.hash});
+  const rule = swap.normalizeSwapRule({maximum: '0.05', token, minimum: '2500'}, 'OPENFOUR_BUY');
+  const result = swap.compareSwapRule(launch, rule, 'OPENFOUR_BUY');
+  assert.equal(result.status, 'UNKNOWN');
+  assert.equal(result.checks.minimum, 'UNKNOWN');
+
+  const missing = await fixture({activity, decimals: null}).reader.inspectActivity(swapHash, wallet);
+  const historical = await fixture({activity, currentDecimals: 3n}).reader.inspectActivity(swapHash, wallet);
+  assert.equal(missing.action.received.currentDecimals, undefined);
+  assert.equal(historical.action.received.currentDecimals, undefined);
+  assert.equal(historical.action.received.amount, '2.5');
+  const ui = swapPage({accounts: [wallet], entries: [launch, missing, historical]});
+  await flush();
+  const [current, raw, confirmed] = ui.get('activity-list').children;
+  assert.match(current.children[1].textContent, /Paid 0\.013 BNB.*Received 2,500 tokens.*using current decimals/);
+  assert.match(current.children[2].textContent, /gas fee about 0\.00002 BNB/);
+  assert.match(raw.children[1].textContent, /Raw fill in details/);
+  assert.match(confirmed.children[1].textContent, /Received 2\.5 tokens/);
+  const fields = current.children[3].children[1].children.map(field => field.children.map(child => child.textContent));
+  assert.deepEqual(fields.find(([name]) => name === 'Raw token fill'), ['Raw token fill', '2,500,000 raw units']);
+  assert.deepEqual(fields.find(([name]) => name === 'Network gas fee'), ['Network gas fee', '0.000021 BNB']);
 });
 
 test('a non-holder leaves the fallback available and a locally disconnected wallet stays unused', async () => {

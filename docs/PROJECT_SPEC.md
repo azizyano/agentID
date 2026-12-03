@@ -130,6 +130,9 @@ between sent BNB and reported payment. Independent native refund
 evidence is unavailable in this path. [OpenFour integration guide](https://github.com/four-meme-community/openfour-docs/blob/main/docs/integration-guide.md#102-tradeexecuted) · [Agent ID Exclusive preset](https://github.com/four-meme-community/openfour-docs/blob/main/docs/mechanisms/binance-agent-id-exclusive.md)
 
 The export is an `RPC_FINALIZED_READ` summary of public observations.
+When historical token precision is unavailable, a current finalized decimals
+read can provide a labeled display amount. The export records the precision
+and its block separately. A saved token minimum uses only trade-block precision.
 `sha256` covers the compact UTF-8 serialization of the `evidence` object
 with its object keys sorted recursively.
 The export excludes private rule inputs and does not call the receipt contract.

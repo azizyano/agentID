@@ -375,6 +375,12 @@
       }
       const [spent, received] = await Promise.all([action?.spent ? asset(action.spent) : null,
         action?.received ? asset(action.received) : null]);
+      if (action?.launch && received.decimals === null && receipt.blockNumber !== block.number) {
+        const value = await tokenDecimals(received.token, block.number);
+        if (value !== null) {
+          received.currentDecimals = {value, blockNumber: block.number, blockHash: block.hash.toLowerCase()};
+        }
+      }
       const fee = networkFee(receipt);
       const timestamp = QUANTITY.test(included.timestamp) && BigInt(included.timestamp) <= BigInt(Number.MAX_SAFE_INTEGER)
         ? Number(BigInt(included.timestamp)) : null;

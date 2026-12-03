@@ -180,6 +180,26 @@
     return asset.amount === null ? `${asset.amountRaw} raw units of ${name}` : `${asset.amount} ${name}`;
   }
 
+  function groupedAmount(amount) {
+    const [whole, fraction] = amount.split('.');
+    const grouped = BigInt(whole).toLocaleString('en-US');
+    return fraction ? `${grouped}.${fraction}` : grouped;
+  }
+
+  function shortBnb(raw) {
+    const wei = BigInt(raw);
+    const step = 10n ** 13n;
+    const rounded = (wei + step / 2n) / step;
+    if (wei % step === 0n) return `${groupedAmount(swap.formatAmount(rounded, 5))} BNB`;
+    if (rounded === 0n) return 'less than 0.00001 BNB';
+    return `about ${groupedAmount(swap.formatAmount(rounded, 5))} BNB`;
+  }
+
+  function launchFill(received) {
+    const decimals = received.decimals ?? received.currentDecimals?.value;
+    return decimals === undefined ? null : groupedAmount(swap.formatAmount(received.amountRaw, decimals));
+  }
+
   function activityText(entry) {
     if (entry.status === 'REVERTED') return ['Transaction reverted', 'The call failed on-chain. The sender may still have paid gas.'];
     const action = entry.action;
@@ -188,8 +208,14 @@
       case 'USDT_SELL':
         return [action.kind === 'USDT_BUY' ? 'Bought with USDT' : 'Sold for USDT',
           `Spent ${assetLabel(action.spent)}. Received ${assetLabel(action.received)}.`];
-      case 'OPENFOUR_BUY':
-        return ['OpenFour launch buy', `Trade reported ${assetLabel(action.spent)} paid. Received ${assetLabel(action.received)}.`];
+      case 'OPENFOUR_BUY': {
+        const {received, spent} = action;
+        const fill = launchFill(received);
+        const token = core.shorten(received.token);
+        const purchase = fill === null ? `Received token ${token}. Raw fill in details.`
+          : `Received ${fill} tokens (${token}${received.decimals === null ? ', using current decimals' : ''}).`;
+        return ['OpenFour launch buy', `Paid ${shortBnb(spent.amountRaw)} (trade event). ${purchase}`];
+      }
       case 'BNB_SEND':
       case 'ERC20_SEND':
         return ['Sent funds', `Sent ${assetLabel(action.spent)} to ${action.recipient}.`];
@@ -254,18 +280,26 @@
     summary.textContent = 'Review launch trade';
     const data = document.createElement('dl');
     data.className = 'swap-details';
-    const amount = raw => received.decimals === null ? `${raw} raw units` : swap.formatAmount(raw, received.decimals);
+    const fill = launchFill(received);
     const fields = [
       ['Agent ID wallet', entry.sender],
       ['Token contract', received.token],
-      ['Tokens filled', amount(received.amountRaw)],
       ['BNB sent', bnb(launch.sentWei)],
       ['BNB paid (trade event)', assetLabel(spent)],
       ['Trade fees included in BNB paid', bnb(launch.tradeFeeWei)],
       ['Network gas fee', entry.feeBnb === null ? 'Unavailable' : `${entry.feeBnb} BNB`],
       ['Refund', 'Unverified from the transaction receipt'],
     ];
-    if (launch.requestedAmountRaw !== null) fields.splice(3, 0, ['Tokens requested', amount(launch.requestedAmountRaw)]);
+    const tokenFields = [['Raw token fill', groupedAmount(received.amountRaw) + ' raw units']];
+    if (fill !== null) {
+      const label = received.decimals === null ? 'Tokens filled using current decimals' : 'Tokens filled';
+      tokenFields.unshift([label, fill]);
+    }
+    if (launch.requestedAmountRaw !== null) {
+      tokenFields.push(['Tokens requested', received.decimals === null ? `${groupedAmount(launch.requestedAmountRaw)} raw units`
+        : groupedAmount(swap.formatAmount(launch.requestedAmountRaw, received.decimals))]);
+    }
+    fields.splice(2, 0, ...tokenFields);
     if (launch.sentMinusReportedPaidWei !== '0') fields.push(['BNB sent minus reported paid', bnb(launch.sentMinusReportedPaidWei)]);
     for (const [label, value] of fields) {
       const item = document.createElement('div');
@@ -312,7 +346,8 @@
     const time = new Date(entry.timestamp * 1000);
     const when = entry.timestamp !== null && Number.isFinite(time.getTime())
       ? time.toLocaleString() : `Block ${BigInt(entry.transactionBlock).toLocaleString()}`;
-    const gas = entry.feeBnb === null ? 'Gas fee unavailable' : `Sender gas fee ${entry.feeBnb} BNB`;
+    const gas = entry.feeBnb === null ? 'Gas fee unavailable'
+      : `Sender gas fee ${entry.action?.launch ? shortBnb(entry.feeWei) : `${entry.feeBnb} BNB`}`;
     detail.textContent = `${when} · ${gas}`;
     detail.className = 'muted';
     row.append(link, summary, detail);
