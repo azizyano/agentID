@@ -1,3 +1,18 @@
+# OpenFour production release — 2026-12-03
+
+Pushed commit `5b769d9` to `origin/master`. Vercel served the homepage,
+Wallet activity HTML, both scripts, stylesheet, and the compatibility page
+with HTTP 200 and content matching the release. In the production browser,
+**Try a public launch trade** rendered the finalized report without a
+wallet connection. **Download evidence** produced JSON whose SHA-256
+matched an independent Node recomputation. The sample shows raw token
+units because historical decimals were unavailable and leaves the refund
+unverified. The production check used public reads only.
+
+[Live Wallet activity](https://agentid-web.vercel.app/swap/)
+
+---
+
 # Public OpenFour example — 2026-12-03
 
 Wallet activity includes **Try a public launch trade**, which replays the
