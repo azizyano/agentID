@@ -15,11 +15,11 @@
   const pendingKey = 'veriabstain.pendingReceipt';
   const disconnectKey = 'veriabstain.walletDisconnected';
   const swapWalletKey = 'veriabstain.swapWalletHandoff';
+  const receiptWalletKey = 'veriabstain.receiptWalletHandoff';
   const maxSnapshotAge = 300;
   const maxGasEstimate = 300_000n;
   const weiPerBnb = 10n ** 18n;
   const addressPattern = /^0x[0-9a-f]{40}$/i;
-  const agentIdNamePattern = /^[a-z0-9]{3,15}\.ai$/i;
   const hashPattern = /^0x[0-9a-f]{64}$/i;
   const quantityPattern = /^0x(?:0|[1-9a-f][0-9a-f]*)$/i;
   const $ = id => document.getElementById(id);
@@ -369,11 +369,12 @@
     }
   }
 
-  async function inspectReceipt(account, request, reportCheck = () => {}) {
+  async function inspectReceipt(account, request, reportCheck = () => {}, name = null) {
     if (await request('eth_chainId') !== cfg.chainIdHex) throw new Error('BNB Smart Chain mainnet is required.');
     const call = (to, data, blockTag, from) => ethCall(to, data, blockTag, from, request);
     const block = await request('eth_getBlockByNumber', ['finalized', false]);
     checkFreshBlock(block);
+    if (name) account = await core.readAgentIdOwner(name, cfg.officialRegistry, block.number, request);
     const code = String(await request('eth_getCode', [cfg.contractAddress, block.number])).toLowerCase();
     const runtimeMatch = code === cfg.expectedRuntime;
     reportCheck('runtime', runtimeMatch ? 'pass' : 'fail', runtimeMatch ? 'Exact match' : 'Mismatch');
@@ -618,11 +619,9 @@
     agenticStatus('');
   }
 
-  function showAgenticAddressPrompt(name = '') {
-    const claimCheck = name
-      ? `its claimed Agent ID is exactly ${name}` : 'it has a confirmed Agent ID';
+  function showAgenticAddressPrompt() {
     elements.agenticNamePrompt.value =
-      `Read only. Use the official Binance Agentic Wallet tool in this signed-in session. Use baw wallet agent-id --json to check my claim. If ${claimCheck}, use baw wallet address --json and return its full public BNB Smart Chain address (chain 56). Stop if the claim or chain cannot be verified. Do not request a signature or transaction.`;
+      'Read only. Use the official Binance Agentic Wallet tool in this signed-in session. Use baw wallet agent-id --json to check my claim. If it has a confirmed Agent ID, use baw wallet address --json and return its full public BNB Smart Chain address (chain 56). Stop if the claim or chain cannot be verified. Do not request a signature or transaction.';
     elements.agenticNameOutput.hidden = false;
     agenticStatus('Address prompt ready. Use it in Binance AI Pro to get your Agentic Wallet address.', 'success');
   }
@@ -651,19 +650,19 @@
     const revision = agenticRevision;
     const connected = agenticUseManual ? null : agenticConnected;
     const input = connected ?? elements.agenticAddress.value.trim();
-    if (agentIdNamePattern.test(input)) {
-      return showAgenticAddressPrompt(input.toLowerCase());
+    const name = core.normalizeAgentIdName(input);
+    if (!name && !addressPattern.test(input)) {
+      return agenticStatus('Enter your Agent ID name, like name.ai, or your full public 0x address.', 'error');
     }
-    if (!addressPattern.test(input)) return agenticStatus('Enter your Agent ID name, like name.ai, or your full public 0x address.', 'error');
-    const account = input.toLowerCase();
     setAgenticBusy(true);
     agenticStatus('Checking Agent ID eligibility and simulating the unsigned receipt…');
     try {
-      if (connected && !exposedAddresses(await rpc('eth_accounts')).includes(account)) {
+      if (connected && !exposedAddresses(await rpc('eth_accounts')).includes(connected)) {
         throw new Error('The wallet no longer shares this address. Reconnect before preparing a prompt.');
       }
       if (revision !== agenticRevision) return;
-      const plan = await inspectReceipt(account, publicRead);
+      const plan = await inspectReceipt(name ? null : input.toLowerCase(), publicRead, undefined, name);
+      const {account} = plan;
       if (revision !== agenticRevision) return;
       const [{estimate}, gasPrice] = await Promise.all([
         recheckSimulation(plan, publicRead),
@@ -683,7 +682,7 @@
       checkFreshBlock(plan.block);
       agenticPlan = plan;
       elements.agenticSummary.textContent =
-        `Agent ID verified at finalized block ${BigInt(plan.block.number).toLocaleString()}. ` +
+        `${name ?? 'Agent ID'} verified at finalized block ${BigInt(plan.block.number).toLocaleString()}. ` +
         `${plan.hasParticipated ? 'This address already counts toward the unique-holder goal. ' : ''}` +
         `BNB Smart Chain • 0 BNB sent • estimated network fee ${feeBnb} BNB (BNB Chain RPC estimate)`;
       elements.agenticCommand.value =
@@ -698,6 +697,21 @@
       agenticStatus((error?.message || 'Could not prepare the receipt.') + help, 'error');
     } finally {
       setAgenticBusy(false);
+    }
+  }
+
+  function restoreReceiptWallet() {
+    if (globalThis.location?.hash !== '#agentic-receipt') return;
+    try {
+      const sender = globalThis.sessionStorage?.getItem(receiptWalletKey);
+      globalThis.sessionStorage?.removeItem(receiptWalletKey);
+      if (!addressPattern.test(sender)) return;
+      agenticUseManual = true;
+      resetAgenticPlan();
+      elements.agenticAddress.value = sender.toLowerCase();
+      renderAgenticSource();
+    } catch {
+      // The form still accepts a public address or name.
     }
   }
 
@@ -866,5 +880,5 @@
   elements.agenticCopyPrompt.addEventListener('click', () => copyAgenticReceiptText(elements.agenticPrompt, 'prompt'));
   elements.agenticCopy.addEventListener('click', () => copyAgenticReceiptText(elements.agenticCommand, 'preview command'));
   elements.agenticVerifyForm.addEventListener('submit', verifyAgenticReceipt);
-  bootstrap();
+  void bootstrap().finally(restoreReceiptWallet);
 })();

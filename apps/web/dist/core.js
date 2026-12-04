@@ -69,6 +69,28 @@
     return '0x' + value.slice(-40);
   }
 
+  function normalizeAgentIdName(input) {
+    const name = typeof input === 'string' ? input.trim() : '';
+    return /^[a-z0-9]{2,15}\.ai$/i.test(name) ? name.toLowerCase() : null;
+  }
+
+  async function readAgentIdOwner(name, registry, blockNumber, request) {
+    const normalized = normalizeAgentIdName(name);
+    if (!normalized) throw new Error('Enter a valid Agent ID name, like name.ai.');
+    const keccak = typeof module === 'object' ? require('./vendor/js-sha3.js').keccak_256 : globalThis.keccak_256;
+    try {
+      // The BNB Chain registry uses the Keccak hash of the label without its suffix as the ERC-721 token ID.
+      const data = '0x6352211e' + keccak(normalized.slice(0, -3));
+      const owner = decodeAddress(await request('eth_call', [{to: registry, data}, blockNumber])).toLowerCase();
+      if (BigInt(owner) !== 0n) return owner;
+    } catch {
+      // An unavailable read and an unclaimed name both prevent a verified lookup.
+    }
+    const error = new Error(`Could not verify ${normalized} on BNB Chain. Check the name or try again later.`);
+    error.code = 'AGENT_ID_UNVERIFIED';
+    throw error;
+  }
+
   function shorten(value, start = 6, end = 4) {
     if (!value) return '—';
     return value.length <= start + end + 3 ? value : `${value.slice(0, start)}…${value.slice(-end)}`;
@@ -83,6 +105,8 @@
     decodeUint,
     decodeBool,
     decodeAddress,
+    normalizeAgentIdName,
+    readAgentIdOwner,
     shorten,
   });
 });

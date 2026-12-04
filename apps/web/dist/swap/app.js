@@ -12,9 +12,12 @@
     OPENFOUR_BUY: {unit: 'BNB', label: 'OpenFour launch buy', keyPrefix: 'veriabstain.launchRule.v1.'},
   };
   const swapWalletKey = 'veriabstain.swapWalletHandoff';
+  const receiptWalletKey = 'veriabstain.receiptWalletHandoff';
   const disconnectKey = 'veriabstain.walletDisconnected';
   const launchExampleHash = '0xa18ee4223e26c242fd5a0f33be228fb5deb743e6592622aa17447ab8785de4b6';
   const addressPattern = /^0x[0-9a-f]{40}$/i;
+  const transactionPattern = /^(?:https:\/\/bscscan\.com\/tx\/)?0x[0-9a-f]{64}\/?$/i;
+  const lookupMessage = 'Look up an Agent ID wallet to see its activity.';
   const methods = new Set([
     'eth_chainId', 'eth_getBlockByNumber', 'eth_getTransactionByHash', 'eth_getTransactionReceipt',
     'eth_getLogs', 'eth_call',
@@ -29,6 +32,7 @@
   let savedRules = {};
   let ruleKind = 'USDT_BUY';
   let busy = false;
+  let lookingUpWallet = false;
   let revision = 0;
 
   const statusMessages = {
@@ -99,7 +103,9 @@
     $('saved').hidden = !profile;
     $('forget').hidden = profileSource !== 'saved';
     const label = profileSource === 'connected' ? 'Connected Agent ID wallet' : 'Saved wallet';
-    $('saved-wallet').textContent = profile ? `${label} · ${core.shorten(profile.sender)}` : '';
+    $('saved-wallet').textContent = profile?.name ?? (profile ? label : '');
+    $('profile-address').textContent = profile?.sender ?? '';
+    $('profile-address').href = profile ? `https://bscscan.com/address/${profile.sender}` : '';
   }
 
   function rememberProfile(selected) {
@@ -397,7 +403,7 @@
     busy = true;
     $('report').setAttribute('aria-busy', 'true');
     const controls = ['setup-button', 'recent-button', 'lookup-button', 'launch-lookup-button', 'launch-example',
-      'forget', 'swap-rule-save', 'swap-rule-remove'];
+      'change-wallet', 'forget', 'swap-rule-save', 'swap-rule-remove'];
     controls.forEach(id => { $(id).disabled = true; });
     $('status').textContent = '';
     $('status').dataset.tone = 'neutral';
@@ -406,10 +412,11 @@
       const report = await action(isCurrent);
       if (isCurrent()) {
         if (report) displayReport(report);
-        else resetReport('Connect your Agent ID wallet or use a public transaction to start.');
+        else resetReport(lookupMessage);
       }
     } catch (error) {
       if (isCurrent()) {
+        if (error.code === 'AGENT_ID_UNVERIFIED' || error.code === 'NO_AGENT_ID') selectProfile(null);
         resetReport('The check could not be completed.');
         $('status').textContent = error.message;
         $('status').dataset.tone = 'error';
@@ -436,41 +443,65 @@
     const exposed = exposedAddresses(accounts);
     const candidate = exposed.includes(preferred) ? preferred : exposed[0] ?? null;
     if (candidate === connectedAddress) return;
+    const firstRead = connectedAddress === undefined;
     connectedAddress = candidate;
+    if (lookingUpWallet || (savedProfile && !firstRead)) return;
     selectProfile(null);
     return run(async isCurrent => {
-      if (candidate) {
-        try {
-          const connected = await verifier.setupWallet(candidate);
-          if (!isCurrent()) return null;
-          selectProfile(connected, 'connected');
-          return await loadActivity(connected);
-        } catch (error) {
-          if (error.code !== 'NO_AGENT_ID') throw error;
-          if (!isCurrent()) return null;
-          selectProfile(null);
-          $('status').textContent = `Connected wallet ${core.shorten(candidate)} has no Agent ID.`;
-        }
+      if (savedProfile) {
+        const saved = savedProfile.name ? await verifier.setupName(savedProfile.name) : await verifier.setupWallet(savedProfile.sender);
+        if (!isCurrent()) return null;
+        if (saved.sender !== savedProfile.sender) throw new Error('The saved Agent ID holder changed. Look up the name again.');
+        selectProfile(saved, 'saved');
+        return loadActivity(saved);
       }
-      if (!savedProfile) return null;
-      const saved = await verifier.setupWallet(savedProfile.sender);
-      if (!isCurrent()) return null;
-      selectProfile(saved, 'saved');
-      return loadActivity(saved);
+      if (!candidate) return null;
+      try {
+        const connected = await verifier.setupWallet(candidate);
+        if (!isCurrent()) return null;
+        selectProfile(connected, 'connected');
+        return await loadActivity(connected);
+      } catch (error) {
+        if (error.code !== 'NO_AGENT_ID') throw error;
+        if (isCurrent()) $('status').textContent = `Connected wallet ${core.shorten(candidate)} has no Agent ID.`;
+        return null;
+      }
     }, true);
+  }
+
+  async function lookUpWallet(input) {
+    const name = core.normalizeAgentIdName(input);
+    if (name) return verifier.setupName(name);
+    if (addressPattern.test(input)) return verifier.setupWallet(input);
+    if (transactionPattern.test(input)) return (await verifier.setup(input)).profile;
+    throw new Error('Enter an Agent ID name, a public wallet address, or a BscScan transaction link.');
   }
 
   $('setup').addEventListener('submit', event => {
     event.preventDefault();
+    if (busy) return;
+    lookingUpWallet = true;
     void run(async isCurrent => {
-      const input = $('setup-hash').value.trim();
-      const selected = addressPattern.test(input) ? await verifier.setupWallet(input) : (await verifier.setup(input)).profile;
+      const selected = await lookUpWallet($('setup-hash').value.trim());
       if (!isCurrent()) return null;
       rememberProfile(selected);
       return loadActivity(selected);
-    });
+    }).finally(() => { lookingUpWallet = false; });
   });
   $('recent-button').addEventListener('click', () => void run(() => loadActivity(profile)));
+  $('change-wallet').addEventListener('click', () => {
+    $('setup').hidden = false;
+    $('setup-hash').focus?.();
+  });
+  $('prepare-wallet-receipt').addEventListener('click', event => {
+    if (!profile || busy) return event.preventDefault();
+    try {
+      sessionStorage.setItem(receiptWalletKey, profile.sender);
+    } catch {
+      event.preventDefault();
+      $('status').textContent = 'Copy the wallet address to prepare a receipt in this browser.';
+    }
+  });
   $('swap-rule-kind').addEventListener('change', () => {
     const kind = $('swap-rule-kind').value;
     if (!Object.hasOwn(ruleTypes, kind)) return;
@@ -533,7 +564,7 @@
     }
     savedProfile = null;
     selectProfile(null);
-    resetReport('Connect your Agent ID wallet or use a public transaction to start.');
+    resetReport(lookupMessage);
   });
   $('compare').addEventListener('submit', event => {
     event.preventDefault();
@@ -555,7 +586,8 @@
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (addressPattern.test(saved?.sender)) {
       savedProfile = {sender: saved.sender.toLowerCase()};
-      if (Object.hasOwn(saved, 'name')) localStorage.setItem(storageKey, JSON.stringify(savedProfile));
+      const name = core.normalizeAgentIdName(saved.name);
+      if (name) savedProfile.name = name;
     }
   } catch {
     // The setup form is available when the browser has no saved profile.

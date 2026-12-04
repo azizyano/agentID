@@ -91,10 +91,15 @@ uses only same-origin requests.
 
 ### Review recent wallet activity
 
-The **Wallet activity** page follows the account already exposed to the
-site and checks its official Agent ID balance. For a separate Agentic
-Wallet, the user can save its public address or supply one finalized
-transaction it sent. Binplorer discovers up to eight public hashes. The
+The **Wallet activity** page accepts an Agent ID name, a public address,
+or a finalized transaction from the holder. For a name it hashes the
+lowercase label without `.ai`, reads `ownerOf` from the official registry,
+and checks the holder balance at a canonical finalized BNB Chain block.
+A saved name is rechecked against the same wallet before activity refresh.
+The page can also follow an already exposed browser account when there is
+no saved selection. The receipt form can reuse the verified public address
+from Wallet activity or resolve a name directly in its finalized snapshot.
+Binplorer discovers up to eight public hashes. The
 checker reconciles their direct sender or recipient, transaction index,
 receipt and canonical block against a pinned finalized BNB Chain head.
 The page shows up to three results in chain order and identifies incomplete

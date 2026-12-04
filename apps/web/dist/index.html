@@ -41,8 +41,8 @@
         <h1 id="hero-title">Proof before<br><em>agent action.</em></h1>
         <p class="hero-lede">Run a transparent integrity check, bind the result to your Agent ID, and leave a content-addressed receipt—without exposing private evidence.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#agentic-receipt">Use your Agent ID</a>
-          <a class="button button-secondary" id="verify-swap-link" href="/swap/index.html">Wallet activity</a>
+          <a class="button button-primary" id="verify-swap-link" href="/swap/index.html">Look up an Agent ID</a>
+          <a class="button button-secondary" href="#agentic-receipt">Prepare a receipt</a>
           <a class="button button-secondary" href="/compatibility/index.html">Try compatibility demo</a>
         </div>
         <div class="signal-row" aria-label="Protocol properties">
@@ -128,7 +128,7 @@
                 <label for="agentic-name-prompt">Find my BSC address</label>
                 <textarea id="agentic-name-prompt" rows="3" readonly spellcheck="false"></textarea>
                 <button class="button button-primary" id="agentic-copy-name-prompt" type="button">Copy address prompt</button>
-                <p>Paste this read-only prompt into your Binance AI Pro chat. Replace the name above with the public 0x address from Binance, then select <strong>Prepare prompt</strong> again to get your receipt preview prompt.</p>
+                <p>Paste this read-only prompt into Binance AI Pro if you need to find your public BNB Chain address.</p>
               </div>
               <div class="agentic-output" id="agentic-output" hidden>
                 <p id="agentic-summary"></p>
@@ -237,6 +237,7 @@
   </footer>
 
   <script src="config.js"></script>
+  <script src="vendor/js-sha3.js"></script>
   <script src="core.js"></script>
   <script src="wallet-provider.js"></script>
   <script src="app.js"></script>

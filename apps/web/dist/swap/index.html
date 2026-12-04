@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/compatibility/styles.css">
   <link rel="stylesheet" href="/swap/styles.css">
   <script src="/config.js" defer></script>
+  <script src="/vendor/js-sha3.js" defer></script>
   <script src="/core.js" defer></script>
   <script src="/wallet-provider.js" defer></script>
   <script src="/swap/checker.js" defer></script>
@@ -25,28 +26,24 @@
   <main class="shell" id="main">
     <div class="intro">
       <h1>Wallet activity</h1>
-      <p>Review transactions from your Agent ID wallet, including the fill and BNB paid on supported OpenFour launch buys.</p>
+      <p>Look up an Agent ID to review recent BNB Chain transactions, check supported trades, and prepare a receipt.</p>
     </div>
     <div class="workspace">
       <section class="panel" aria-labelledby="profile-title">
         <div class="panel-body">
-          <h2 id="profile-title">Your Agent ID wallet</h2>
+          <h2 id="profile-title">Agent ID wallet</h2>
           <form class="swap-form" id="setup">
-            <p class="muted">Connect the wallet that holds your Agent ID to load activity automatically.</p>
-            <a class="button primary swap-explorer" href="/?next=swap#header-wallet">Connect wallet</a>
-            <details class="compare-details">
-              <summary>My Agentic Wallet is separate</summary>
-              <div class="swap-form">
-                <label for="setup-hash">Public address or link to a transaction it sent</label>
-                <input id="setup-hash" placeholder="0x…" maxlength="100" autocomplete="off" spellcheck="false" required>
-                <button class="button secondary" id="setup-button" type="submit">Save wallet and show activity</button>
-                <p class="muted">Your selection is saved in this browser.</p>
-              </div>
-            </details>
+            <label for="setup-hash">Agent ID name or public BNB Chain address</label>
+            <input id="setup-hash" placeholder="name.ai or 0x…" maxlength="100" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+            <button class="button primary" id="setup-button" type="submit">Show wallet activity</button>
+            <p class="muted">You can also paste a transaction link. The lookup is read-only and your selection stays in this browser.</p>
+            <a class="button secondary swap-explorer" href="/?next=swap#header-wallet">Connect wallet</a>
           </form>
           <div class="swap-form" id="saved" hidden>
             <p id="saved-wallet" class="saved-name"></p>
+            <p class="muted">Holder address · <a id="profile-address" target="_blank" rel="noreferrer"></a></p>
             <button class="button primary" id="recent-button" type="button">Refresh activity</button>
+            <a class="button secondary swap-explorer" id="prepare-wallet-receipt" href="/#agentic-receipt">Prepare a receipt</a>
             <details class="compare-details" id="swap-rule-editor">
               <summary id="swap-rule-heading">Set a buy rule</summary>
               <p class="muted" id="swap-rule-summary">Your rule stays in this browser.</p>
@@ -83,7 +80,9 @@
                 <button class="button secondary" id="lookup-button" type="submit">Check transaction</button>
               </form>
             </details>
+            <button class="text-button" id="change-wallet" type="button">Look up another wallet</button>
             <button class="text-button" id="forget" type="button">Forget saved wallet</button>
+            <a href="/compatibility/index.html">Test wallet preview compatibility</a>
           </div>
           <p id="status" class="notice" role="status"></p>
           <p class="muted">Public address history by <a href="https://binplorer.com/" target="_blank" rel="noreferrer">Binplorer</a>.</p>
@@ -93,13 +92,13 @@
         <div class="report-header">
           <div>
             <h2 id="report-title">Recent transactions</h2>
-            <p class="report-source">Finalized BNB Chain data</p>
+            <p class="report-source">BNB Chain · RPC_FINALIZED_READ</p>
           </div>
           <a id="explorer" class="button secondary swap-explorer" target="_blank" rel="noreferrer" hidden>View transaction</a>
         </div>
         <div class="panel-body">
           <button class="button secondary" id="launch-example" type="button">Try a public launch trade</button>
-          <p class="muted" id="report-state" role="status">Connect your Agent ID wallet to see its activity.</p>
+          <p class="muted" id="report-state" role="status">Look up an Agent ID wallet to see its activity.</p>
           <ol class="activity-list" id="activity-list" hidden></ol>
           <div id="observed" hidden>
             <dl class="swap-amounts">

@@ -265,6 +265,14 @@
     }
 
     async function verifyProfile(profile, block) {
+      if (profile.name) {
+        const current = await core.readAgentIdOwner(profile.name, registry, block.number, request);
+        if (current !== profile.sender) {
+          const error = new Error('The Agent ID holder changed. Look up the name again.');
+          error.code = 'AGENT_ID_UNVERIFIED';
+          throw error;
+        }
+      }
       const data = core.encodeAddressCall('0x70a08231', profile?.sender);
       const answer = await request('eth_call', [{to: registry, data}, block.number]);
       if (core.decodeUint(answer) === 0n) {
@@ -338,6 +346,16 @@
       await verifyProfile(profile, block);
       await checkBlock(block.number, block.hash);
       return profile;
+    }
+
+    async function setupName(name) {
+      const normalized = core.normalizeAgentIdName(name);
+      if (!normalized) throw new Error('Enter a valid Agent ID name, like name.ai.');
+      const block = await finalized();
+      const sender = await core.readAgentIdOwner(normalized, registry, block.number, request);
+      await verifyProfile({sender}, block);
+      await checkBlock(block.number, block.hash);
+      return {sender, name: normalized};
     }
 
     async function inspectActivity(input, expectedSender) {
@@ -458,7 +476,7 @@
       return report;
     }
 
-    return {setup, setupWallet, check, inspectActivity, recentActivity};
+    return {setup, setupWallet, setupName, check, inspectActivity, recentActivity};
   }
 
   return {createVerifier, compareApproved, normalizeSwapRule, compareSwapRule, formatAmount, USDT, TRANSFER, OPENFOUR_CORE};

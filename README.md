@@ -110,11 +110,10 @@ diagnostics and fixtures produce no qualifying interaction. [Hackathon rules](ht
 
 ## See recent wallet activity
 
-Select **Wallet activity** on the homepage. It checks the shared wallet for
-an Agent ID and automatically summarizes up to three recent finalized BNB
-Chain transactions. If your Agentic Wallet is separate, save its public
-address once. **Compare a specific USDT buy** is available when you want to
-check a trade against approved limits. [Wallet activity guide](apps/web/README.md#wallet-activity-and-swap-comparison)
+Select **Look up an Agent ID** on the homepage. Enter a `.ai` name or the
+public BNB Chain address that holds it. The page verifies the holder and
+summarizes up to three recent finalized transactions. Use the same wallet
+for trade comparisons, saved rules, and receipt preparation. [Wallet activity guide](apps/web/README.md#wallet-activity-and-swap-comparison)
 
 Use **Set a buy rule** to save a maximum trade spend, exact output token
 contract and optional minimum received. Save separate rules for supported

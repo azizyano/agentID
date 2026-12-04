@@ -43,7 +43,8 @@ function launchActivity({exact = false, trader = wallet, emitter = swap.OPENFOUR
 }
 
 function fixture({sender = wallet, holder = true, pending = false, unknown = false, extra = [], noHistory = false,
-  inconsistent = false, activity, activities = {}, receiptContract, chain = '0x38', decimals = 6n, currentDecimals = null} = {}) {
+  inconsistent = false, activity, activities = {}, receiptContract, chain = '0x38', decimals = 6n, currentDecimals = null,
+  agentOwner = wallet} = {}) {
   const calls = [];
   const outgoing = transfer(swap.USDT, wallet, router, 10n * 10n ** 18n);
   const output = transfer(token, router, wallet, 2_500_000n);
@@ -75,6 +76,9 @@ function fixture({sender = wallet, holder = true, pending = false, unknown = fal
       case 'eth_call':
         if (first.to === registry) {
           assert.equal(second, finalized.number);
+          if (first.data === '0x6352211e3451e9b8e556328d5d9ff559db9f5ce6c7eb9987a5fb87533ebfcf95bb2b0ab3') {
+            return agentOwner === null ? '0x' : addressWord(agentOwner);
+          }
           assert.equal(first.data, '0x70a08231' + addressWord(wallet).slice(2));
           return word(holder ? 1n : 0n);
         }
@@ -243,6 +247,20 @@ test('recent activity reconciles history, sorts by finalized position, and retur
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+test('Agent ID name lookup verifies the canonical finalized owner and stops on missing or changed data', async () => {
+  const {reader, calls} = fixture();
+  assert.deepEqual(await reader.setupName(' VeriAbstin.AI '), {sender: wallet, name: 'veriabstin.ai'});
+  assert.equal(calls.filter(([method]) => method === 'eth_call').length, 2);
+  for (const input of ['veriabstin.ai extra', 'veriabstin.bnb', 'Kevin.ai']) {
+    await assert.rejects(reader.setupName(input), /valid Agent ID name/);
+  }
+  assert.equal(calls.length, 5);
+  await assert.rejects(fixture({agentOwner: null}).reader.setupName('veriabstin.ai'), /Could not verify/);
+  await assert.rejects(fixture({holder: false}).reader.setupName('veriabstin.ai'), /has no Agent ID/);
+  const changed = fixture({agentOwner: router}).reader;
+  await assert.rejects(changed.recentActivity({sender: wallet, name: 'veriabstin.ai'}, () => assert.fail()), /holder changed/);
+});
+
 test('OpenFour direct BNB buys reconcile the caller, preset, observed fill, and reported payment', async () => {
   for (const exact of [false, true]) {
     const activity = launchActivity({exact});
@@ -275,7 +293,7 @@ test('an unsupported or inconsistent OpenFour receipt cannot produce a launch ve
 });
 
 function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, entries = [],
-  verify = async sender => ({sender}), inspect, download, storage = new Map()}) {
+  verify = async sender => ({sender}), resolve, inspect, download, storage = new Map()}) {
   const elements = new Map();
   const events = {};
   const handlers = {};
@@ -302,6 +320,7 @@ function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, e
     VERIABSTAIN_CONFIG: {officialRegistry: registry},
     VeriAbstainSwap: {...swap, createVerifier: () => ({
       setupWallet: verify,
+      setupName: resolve,
       inspectActivity: inspect,
       async recentActivity(profile) {
         checks.push(profile.sender);
@@ -317,7 +336,8 @@ function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, e
     URL: {createObjectURL(blob) { download.blob = blob; return 'blob:fixture'; }, revokeObjectURL() {}},
     localStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key)},
-    sessionStorage: {getItem: key => session.get(key) ?? null, removeItem: key => session.delete(key)},
+    sessionStorage: {getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, value),
+      removeItem: key => session.delete(key)},
   };
   if (otherBrowserWallet) {
     context.binancew3w = {ethereum: context.ethereum};
@@ -329,8 +349,62 @@ function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, e
   const dist = path.join(__dirname, '../../apps/web/dist');
   vm.runInNewContext(fs.readFileSync(path.join(dist, 'wallet-provider.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(dist, 'swap/app.js'), 'utf8'), context);
-  return {get, events, handlers, walletCalls, checks, storage};
+  return {get, events, handlers, walletCalls, checks, storage, session};
 }
+
+test('a public name or address loads wallet activity and carries the selected address into receipt tools', async () => {
+  const name = 'veriabstin.ai';
+  const names = [];
+  const resolve = async input => { names.push(input); return {name: input, sender: wallet}; };
+  const ui = swapPage({accounts: [router], disconnected: true, resolve});
+  const submit = {preventDefault() {}};
+  await flush();
+  ui.get('setup-hash').value = 'VeriAbstin.AI';
+  ui.handlers['setup:submit'](submit);
+  await flush();
+  assert.equal(ui.get('saved-wallet').textContent, name);
+  assert.equal(ui.get('profile-address').textContent, wallet);
+  assert.deepEqual(ui.checks, [wallet]);
+  assert.deepEqual(ui.walletCalls, []);
+  ui.handlers['prepare-wallet-receipt:click']({preventDefault() { assert.fail(); }});
+  assert.equal(ui.session.get('veriabstain.receiptWalletHandoff'), wallet);
+
+  const opened = swapPage({accounts: [router], resolve, storage: ui.storage});
+  await flush();
+  opened.events.accountsChanged([address('9')]);
+  await flush();
+  assert.deepEqual(names, [name, name]);
+  assert.deepEqual(opened.checks, [wallet]);
+  assert.equal(opened.get('profile-address').textContent, wallet);
+
+  const moved = swapPage({accounts: [router], resolve: async name => ({name, sender: router}), storage: ui.storage});
+  await flush();
+  assert.equal(moved.get('setup').hidden, false);
+  assert.deepEqual(moved.checks, []);
+  assert.match(moved.get('status').textContent, /holder changed/);
+
+  opened.handlers['change-wallet:click']();
+  assert.equal(opened.get('setup').hidden, false);
+  opened.get('setup-hash').value = router;
+  opened.handlers['setup:submit'](submit);
+  await flush();
+  assert.deepEqual(opened.checks, [wallet, router]);
+  assert.equal(opened.get('profile-address').textContent, router);
+
+  let finishLookup;
+  const concurrent = swapPage({accounts: [router], resolve: input => new Promise(resolve => {
+    finishLookup = () => resolve({name: input, sender: wallet});
+  })});
+  await flush();
+  concurrent.handlers['change-wallet:click']();
+  concurrent.get('setup-hash').value = name;
+  concurrent.handlers['setup:submit'](submit);
+  concurrent.events.accountsChanged([address('9')]);
+  finishLookup();
+  await flush();
+  assert.deepEqual(concurrent.checks, [router, wallet]);
+  assert.equal(concurrent.get('profile-address').textContent, wallet);
+});
 
 test('an exposed Agent ID wallet loads automatically and follows account changes without requesting access', async () => {
   const second = address('9');
@@ -525,7 +599,7 @@ test('Verify Swap reads the selected Binance provider after leaving the receipt 
   await flush();
   assert.deepEqual(ui.walletCalls, ['eth_accounts']);
   assert.deepEqual(ui.checks, [wallet]);
-  assert.ok(ui.get('saved-wallet').textContent.endsWith(core.shorten(wallet)));
+  assert.equal(ui.get('profile-address').textContent, wallet);
 });
 
 test('a slow holder check from the old wallet cannot replace the current account', async () => {
@@ -540,5 +614,5 @@ test('a slow holder check from the old wallet cannot replace the current account
   finishOld({sender: wallet});
   await flush();
   assert.deepEqual(ui.checks, [next]);
-  assert.ok(ui.get('saved-wallet').textContent.endsWith(core.shorten(next)));
+  assert.equal(ui.get('profile-address').textContent, next);
 });

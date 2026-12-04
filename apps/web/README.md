@@ -51,14 +51,11 @@ deployed receipt contract applies the same requirement to the sender.
    Agentic Wallet. Binance documents built-in wallet tools for AI Pro accounts.
    This custom call also needs active Developer Mode in the Binance App.
    [AI Pro setup](https://web3.binance.com/en/dev-docs/products/agentic-wallet/ai-pro) · [Developer Mode](https://web3.binance.com/en/dev-docs/products/agentic-wallet/use-cases/developer-mode)
-2. In VeriAbstain, select **Use your Agent ID**, then **Prepare prompt**.
-   The selected connected address is used automatically. If your Agent ID
-   is held in a separate wallet, select **Use a different Agentic Wallet**
-   and enter its public BSC address. If you need the address, use **Find my
-   Agentic Wallet address**, or enter a `.ai` name to require a name match.
-   **Copy address prompt** asks AI Pro to check your claim in the signed-in
-   wallet and return its public BSC address. Paste that address and select
-   **Prepare prompt** again.
+2. Select **Prepare a receipt** and enter a `.ai` name or a public BSC
+   address, then select **Prepare prompt**. A name resolves on BNB Chain.
+   From Wallet activity, **Prepare a receipt** carries over the verified
+   public address. If a browser wallet is connected, use **Use a different
+   Agentic Wallet** to choose another name or address.
    The browser checks the deployed contract, registry and holder eligibility
    through BNB Chain RPC, and simulates the exact zero-value call. It also
    shows an independent network fee estimate for that call using the current
@@ -131,14 +128,14 @@ includes no backend, account system, credential handling or private uploads.
 
 ## Wallet activity and swap comparison
 
-1. Open **Wallet activity** from the homepage. The page reads the already
-   exposed browser account, checks its Agent ID balance, and automatically
-   loads its recent transactions. **Connect wallet** opens the existing
-   receipt console connection and then returns to Wallet activity.
-2. If the browser exposes your regular wallet, open **My Agentic Wallet is
-   separate**. Use its public address or a finalized transaction it sent.
-   The browser remembers the verified fallback address until you choose
-   **Forget saved wallet**.
+1. Open **Look up an Agent ID** from the homepage. Enter a `.ai` name,
+   a public address, or a finalized transaction the wallet sent. The
+   page verifies the selected holder and reads its public activity.
+2. A lookup stays in this browser until you switch or use **Forget saved
+   wallet**. If you already connected a browser wallet and have no saved
+   selection, Wallet activity can load the connected holder automatically.
+   **Prepare a receipt** passes only the public address to the receipt
+   form on this site.
 3. Review the transaction summaries and sender gas fees. Open **Compare a
    specific USDT buy** if you want to compare a buy with the approved USDT
    spend, output contract, and optional minimum received.
@@ -168,3 +165,6 @@ finalized results. The development history endpoint uses Binplorer's public
 quota. Confirm an appropriate production quota before a wider release.
 Internal transfers, unindexed entries and private orders are outside this
 history. [Binplorer API limits](https://github.com/amilabs/Binplorer/wiki/Binplorer-API)
+
+The browser hashes Agent ID labels locally with [js-sha3 v0.9.3](https://github.com/emn178/js-sha3/tree/v0.9.3).
+The source and MIT license are included under `dist/vendor`.

@@ -1,3 +1,37 @@
+# Agent ID lookup and receipt handoff — 2026-12-04
+
+Added **Look up an Agent ID** as the homepage entry to Wallet activity.
+One `.ai` name or public BNB Chain address opens the verified holder, recent
+activity, saved buy rules, trade reviews and receipt tools. A saved name is
+rechecked against the saved wallet. **Prepare a receipt** carries the
+selected address through session storage. The receipt form can also resolve
+a name directly at its finalized snapshot block.
+
+Ran the six standalone JavaScript test files with `node --test` (69 passed),
+`node --check` on all changed scripts, and `git diff --check`. Served
+`apps/web/dist` on loopback with Python. In the browser, `hassancryptoo.ai`
+resolved and loaded three recent transactions. The owner's public address
+loaded activity and carried to the receipt form, which produced an unsigned
+preview prompt after simulating the call. Direct `veriabstin.ai` entry in
+the receipt form produced the same ready status. No Binance preview or
+wallet connection was required for these checks. The local server was
+stopped. The build is local pending production deployment approval.
+
+---
+
+# Agent ID name lookup — 2026-12-04
+
+Ran a read-only Node script with `ethers.id` and BNB Chain PublicNode RPC.
+At finalized block `137388225`, the official registry returned the holder
+for both `veriabstin.ai` and `hassancryptoo.ai` using
+`ownerOf(uint256(keccak256(lowercaseLabel)))`, with the `.ai` suffix omitted.
+The addresses returned each held one Agent ID. The owner's separate claim
+wallet had a balance of zero. These were `RPC_FINALIZED_READ` observations.
+The browser currently verifies a supplied wallet with `balanceOf`. Next
+implementation step is to wire the read-only name lookup into the browser.
+
+---
+
 # Duplicate wallet entries — 2026-12-03
 
 The wallet picker shows one Binance Wallet and one MetaMask entry when the

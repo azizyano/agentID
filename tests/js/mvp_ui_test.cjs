@@ -65,7 +65,7 @@ test('page is responsive, accessible, and avoids unsafe DOM injection', () => {
   }
   assert.match(html, /<meta name="viewport"/);
   assert.match(html, /class="skip-link"/);
-  assert.match(html, /button-primary" href="#agentic-receipt"/);
+  assert.match(html, /button-primary" id="verify-swap-link" href="\/swap\/index\.html"/);
   assert.doesNotMatch(html, /href="https:\/\/ai\.binance\.com\b|Open Binance AI Pro/);
   assert.match(html, /AI icon in the Binance App/);
   assert.match(html, /Copy receipt preview prompt/);
@@ -165,7 +165,7 @@ for (const scenario of [
   'non-holder', 'duplicate', 'simulation rejected', 'gas above bound', 'wallet declined',
   'select exposed account', 'disconnect before send',
   'agentic finalize', 'agentic wrong transaction', 'agentic non-holder', 'agentic wrong chain', 'agentic invalid gas price',
-  'agentic connected holder', 'agentic connected non-holder', 'agentic connected changes account',
+  'agentic connected holder', 'agentic connected non-holder', 'agentic connected changes account', 'agentic connected receipt handoff',
   'choose Binance provider',
 ]) {
 test(`receipt records reviewed calldata and handles ${scenario} safely`, async () => {
@@ -205,8 +205,10 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   const txHash = '0x' + 'cd'.repeat(32);
   const saved = new Map();
   const tabSession = new Map();
+  const receiptHandoff = scenario === 'agentic connected receipt handoff';
+  if (receiptHandoff) tabSession.set('veriabstain.receiptWalletHandoff', participant);
   const clipboard = [];
-  let account = scenario === 'agentic connected non-holder' ? otherWallet : participant;
+  let account = scenario === 'agentic connected non-holder' || receiptHandoff ? otherWallet : participant;
   let signalGasPrice;
   let releaseGasPrice;
   const gasPriceRequested = new Promise(resolve => { signalGasPrice = resolve; });
@@ -248,6 +250,12 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
       if (method === 'eth_call') {
         const tx = params[0];
         const data = tx.data.toLowerCase();
+        if (data.startsWith('0x6352211e')) {
+          assert.equal(tx.to, config.officialRegistry);
+          assert.equal(params[1], block.number);
+          assert.equal(data, '0x6352211e' + ethers.id('holder').slice(2));
+          return addressWord(participant);
+        }
         if (data === config.selectors['agentIdRegistry()'].toLowerCase()) return addressWord(config.officialRegistry);
         if (data === config.selectors['BSC_AGENT_ID_REGISTRY()'].toLowerCase()) return addressWord(config.officialRegistry);
         if (data === config.selectors['BSC_MAINNET_CHAIN_ID()'].toLowerCase()) return word(56);
@@ -316,6 +324,7 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     },
     VERIABSTAIN_CONFIG: config,
     VeriAbstainCore: core,
+    location: receiptHandoff ? {hash: '#agentic-receipt'} : undefined,
     document: {
       getElementById: get,
       createElement: tag => element(tag),
@@ -378,6 +387,18 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
     assert.deepEqual(otherProviderCalls, ['eth_requestAccounts', 'eth_chainId']);
     assert.deepEqual(duplicateProviderCalls, []);
     assert.equal(calls.filter(call => call.method === 'eth_requestAccounts').length, 1);
+    return;
+  }
+
+  if (receiptHandoff) {
+    assert.equal(get('agentic-manual').hidden, false);
+    assert.equal(get('agentic-address').value, participant);
+    assert.equal(tabSession.has('veriabstain.receiptWalletHandoff'), false);
+    const startupCalls = calls.length;
+    await handlers['agentic-prepare:submit']({preventDefault() {}});
+    assert.equal(get('agentic-output').hidden, false);
+    assert.ok(get('agentic-preview-command').value.includes(`--from ${participant}`));
+    assert.ok(!calls.slice(startupCalls).some(call => /^(eth_accounts|eth_requestAccounts|wallet_|eth_sendTransaction)/.test(call.method)));
     return;
   }
 
@@ -447,20 +468,15 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
 
       get('agentic-address').value = ' Holder.AI ';
       await handlers['agentic-prepare:submit'](event);
-      assert.equal(get('agentic-name-output').hidden, false);
-      assert.equal(get('agentic-output').hidden, true);
-      const namePrompt = get('agentic-name-prompt').value;
-      assert.match(namePrompt, /Binance Agentic Wallet tool in this signed-in session/);
-      assert.match(namePrompt, /exactly holder\.ai/);
-      assert.match(namePrompt, /public BNB Smart Chain address \(chain 56\)/);
-      assert.match(namePrompt, /Stop if the claim or chain cannot be verified/);
-      assert.doesNotMatch(namePrompt, /resolve-domain|contract-call/);
-      await handlers['agentic-copy-name-prompt:click']();
-      assert.equal(clipboard.pop(), namePrompt);
-      assert.equal(calls.length, startupCalls);
+      assert.equal(get('agentic-name-output').hidden, true);
+      assert.equal(get('agentic-output').hidden, false);
+      assert.match(get('agentic-summary').textContent, /holder\.ai verified/);
+      assert.ok(get('agentic-preview-command').value.includes(`--from ${participant}`));
+      assert.equal(calls.filter(call => call.method === 'eth_call' && call.params[0].data.startsWith('0x6352211e')).length, 1);
+    } else {
+      get('agentic-address').value = participant;
+      await handlers['agentic-prepare:submit'](event);
     }
-    get('agentic-address').value = participant;
-    await handlers['agentic-prepare:submit'](event);
     assert.equal(get('agentic-name-output').hidden, true);
     assert.equal(get('agentic-name-prompt').value, '');
     if (['agentic non-holder', 'agentic wrong chain', 'agentic invalid gas price'].includes(scenario)) {
