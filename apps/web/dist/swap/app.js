@@ -4,7 +4,7 @@
   const swap = globalThis.VeriAbstainSwap;
   const cfg = globalThis.VERIABSTAIN_CONFIG;
   const core = globalThis.VeriAbstainCore;
-  const {discover, exposedAddresses} = globalThis.VeriAbstainWalletProvider;
+  const {discover, exposedAddresses, selectedAddress} = globalThis.VeriAbstainWalletProvider;
   const $ = id => document.getElementById(id);
   const storageKey = 'veriabstain.ownSwapAgent';
   const ruleTypes = {
@@ -14,7 +14,6 @@
   const swapWalletKey = 'veriabstain.swapWalletHandoff';
   const receiptWalletKey = 'veriabstain.receiptWalletHandoff';
   const disconnectKey = 'veriabstain.walletDisconnected';
-  const launchExampleHash = '0xa18ee4223e26c242fd5a0f33be228fb5deb743e6592622aa17447ab8785de4b6';
   const addressPattern = /^0x[0-9a-f]{40}$/i;
   const transactionPattern = /^(?:https:\/\/bscscan\.com\/tx\/)?0x[0-9a-f]{64}\/?$/i;
   const lookupMessage = 'Look up an Agent ID wallet to see its activity.';
@@ -26,13 +25,13 @@
   let profileSource = null;
   let savedProfile = null;
   let connectedAddress;
+  let walletAccounts = [];
   let activeWallet = null;
   let walletChoices = [];
   let connecting = false;
   let walletRead = 0;
   let currentReport = null;
   let currentActivity = [];
-  let currentActivityIsExample = false;
   let savedRules = {};
   let ruleKind = 'USDT_BUY';
   let busy = false;
@@ -174,7 +173,6 @@
   function resetReport(message) {
     currentReport = null;
     currentActivity = [];
-    currentActivityIsExample = false;
     $('report-state').textContent = message;
     $('observed').hidden = true;
     $('explorer').hidden = true;
@@ -361,7 +359,7 @@
     detail.textContent = `${when} · ${gas}`;
     detail.className = 'muted';
     row.append(link, summary, detail);
-    if (!currentActivityIsExample) appendActivityRule(row, entry);
+    appendActivityRule(row, entry);
     if (entry.action?.kind === 'OPENFOUR_BUY') appendLaunchReview(row, entry);
     return row;
   }
@@ -373,13 +371,11 @@
 
   function displayActivity(report) {
     const count = report.entries.length;
-    const message = report.example ? 'Public example · Finalized OpenFour launch trade.'
-      : report.launchLookup ? 'Finalized OpenFour launch trade.'
+    const message = report.launchLookup ? 'Finalized OpenFour launch trade.'
       : count ? `${count} recent finalized ${count === 1 ? 'transaction' : 'transactions'}.`
       : 'No indexed transactions could be verified for this wallet.';
     resetReport(message + (report.partial ? ' Some history entries could not be verified yet.' : ''));
     currentActivity = report.entries;
-    currentActivityIsExample = Boolean(report.example);
     renderActivityEntries();
   }
 
@@ -406,7 +402,7 @@
     const isCurrent = () => id === revision;
     busy = true;
     $('report').setAttribute('aria-busy', 'true');
-    const controls = ['setup-button', 'recent-button', 'lookup-button', 'launch-lookup-button', 'launch-example',
+    const controls = ['setup-button', 'recent-button', 'lookup-button', 'launch-lookup-button',
       'change-wallet', 'forget', 'swap-rule-save', 'swap-rule-remove'];
     controls.forEach(id => { $(id).disabled = true; });
     $('status').textContent = '';
@@ -434,27 +430,28 @@
     }
   }
 
-  async function reviewLaunch(input, sender, example = false) {
+  async function reviewLaunch(input, sender) {
     const entry = await verifier.inspectActivity(input, sender);
     if (entry.action?.kind === 'OPENFOUR_BUY') {
-      return {status: 'ACTIVITY', entries: [entry], partial: false, launchLookup: true, example};
+      return {status: 'ACTIVITY', entries: [entry], partial: false, launchLookup: true};
     }
     return ['PENDING', 'UNKNOWN', 'REVERTED'].includes(entry.status) ? entry
       : {status: 'LAUNCH_OUT_OF_SCOPE', hash: entry.hash};
   }
 
   function applyWalletAccounts(accounts, preferred = null, chooseConnected = false) {
-    const exposed = exposedAddresses(accounts);
+    walletAccounts = exposedAddresses(accounts);
     const wanted = preferred ?? connectedAddress;
-    const candidate = exposed.includes(wanted) ? wanted : exposed[0] ?? null;
-    if (candidate === connectedAddress && !chooseConnected) return;
+    const candidate = selectedAddress(walletAccounts, wanted);
     const previous = connectedAddress;
     connectedAddress = candidate;
+    renderWalletAccounts();
+    renderWalletConnection();
+    if (candidate === previous && !chooseConnected) return;
     try {
       if (candidate) sessionStorage.setItem(swapWalletKey, candidate);
       else if (previous) sessionStorage.removeItem(swapWalletKey);
     } catch { /* The current page can still follow the wallet. */ }
-    renderWalletConnection();
     if (lookingUpWallet || (profileSource === 'saved' && !chooseConnected)) return;
     const useSaved = savedProfile && (!candidate || (!chooseConnected && profileSource !== 'connected'));
     selectProfile(null);
@@ -566,7 +563,6 @@
     if (!profile) return;
     void run(() => reviewLaunch($('launch-lookup-hash').value, profile.sender));
   });
-  $('launch-example').addEventListener('click', () => void run(() => reviewLaunch(launchExampleHash, undefined, true)));
   $('forget').addEventListener('click', () => {
     try {
       localStorage.removeItem(storageKey);
@@ -622,14 +618,30 @@
 
   function renderWalletConnection() {
     const connected = Boolean(connectedAddress);
-    const choose = !connected && walletChoices.length > 1;
+    const choose = walletAccounts.length === 0 && walletChoices.length > 1;
     $('activity-wallet-provider').hidden = !choose;
     $('activity-wallet-options').hidden = !choose;
     $('activity-wallet-provider').disabled = connecting;
     $('activity-wallet-connect').disabled = connecting;
-    $('activity-wallet-connect').textContent = connected ? 'Disconnect wallet' : 'Connect wallet';
-    $('activity-wallet-status').textContent = connected ? `Connected · ${activeWallet.label} · ${core.shorten(connectedAddress)}` : '';
+    $('activity-wallet-connect').textContent = walletAccounts.length ? 'Disconnect wallet' : 'Connect wallet';
+    $('activity-wallet-status').textContent = connected ? `Wallet shared · ${activeWallet.label} · ${core.shorten(connectedAddress)}` : '';
     $('activity-wallet-status').hidden = !connected;
+  }
+
+  function renderWalletAccounts() {
+    const label = $('activity-account-options');
+    const select = $('activity-account-select');
+    label.hidden = walletAccounts.length < 2;
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Choose an account';
+    select.replaceChildren(placeholder, ...walletAccounts.map(address => {
+      const option = document.createElement('option');
+      option.value = address;
+      option.textContent = address;
+      return option;
+    }));
+    select.value = connectedAddress ?? '';
   }
 
   function renderWalletChoices(choices) {
@@ -655,6 +667,7 @@
     watchedWallets.add(choice.provider);
     function changed(accounts) {
       if (explicitlyDisconnected || activeWallet?.provider !== choice.provider) return;
+      if (connectedAddress === undefined && preferred && !exposedAddresses(accounts).includes(preferred)) return;
       ++walletRead;
       void applyWalletAccounts(accounts, connectedAddress === undefined ? preferred : null);
     }
@@ -673,7 +686,7 @@
     })));
     if (read !== walletRead) return;
     const matches = reads.flatMap(result => result.status === 'fulfilled' &&
-      (selected ? result.value.accounts.length > 0 : result.value.accounts.includes(preferred)) ? [result.value] : []);
+      (preferred ? result.value.accounts.includes(preferred) : result.value.accounts.length > 0) ? [result.value] : []);
     if (matches.length === 1 && reads.every(result => result.status === 'fulfilled')) {
       const {choice, accounts} = matches[0];
       useWallet(choice);
@@ -695,7 +708,7 @@
   async function toggleWallet() {
     if (connecting) return;
     ++walletRead;
-    if (connectedAddress) {
+    if (walletAccounts.length) {
       rememberDisconnect(true);
       activeWallet = null;
       await applyWalletAccounts([]);
@@ -729,6 +742,10 @@
   }
 
   $('activity-wallet-connect').addEventListener('click', toggleWallet);
+  $('activity-account-select').addEventListener('change', () => {
+    const account = $('activity-account-select').value;
+    if (!connecting && walletAccounts.includes(account)) void applyWalletAccounts(walletAccounts, account, true);
+  });
   globalThis.addEventListener?.('ethereum#initialized', () => {
     renderWalletChoices(wallets.refresh());
     void restoreWallet();

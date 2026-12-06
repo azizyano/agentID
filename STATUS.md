@@ -1,3 +1,20 @@
+# Wallet account choice and preloaded data removal — 2026-12-06
+
+Searched the repository and fetched the four production wallet and config
+scripts. The reported address did not appear in those files. The Connect
+flows use accounts returned by the selected wallet extension. Both pages
+now ask for an account when multiple are shared. A previously selected
+address must still be shared to restore it after navigation.
+
+Removed the preloaded trade from Wallet activity and the bundled comparison
+from the hosted compatibility page. The local checker starts empty and
+accepts only supplied case files. Retained the comparison cases in tests.
+Ran the six standalone JavaScript suites (71 passed), the compatibility UI
+integration file (5 passed), JavaScript syntax checks and `git diff --check`.
+Changes are local pending deployment approval.
+
+---
+
 # Wallet activity connection — 2026-12-06
 
 Wallet activity offers in-page Connect and Disconnect controls. The

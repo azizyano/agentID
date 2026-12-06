@@ -23,8 +23,8 @@ The source-verification status is owner-reported.
 
 **4. Website**  
 [Existing receipt console](https://agentid-web.vercel.app/).
-Use [the compatibility demo](https://agentid-web.vercel.app/compatibility/index.html)
-after the new deployment is live and the link opens the saved comparison.
+The [compatibility page](https://agentid-web.vercel.app/compatibility/index.html)
+links to the local checker for reviewing a redacted case.
 
 **5. Project social link**  
 Paste the project’s actual X profile or its own published announcement URL.
@@ -83,7 +83,7 @@ Record and upload the walkthrough below. Paste the viewable video link.
 
 | Time | Show | Say |
 | --- | --- | --- |
-| 0–10s | Open the compatibility demo. | “VeriAbstain helps builders diagnose why an Agentic Wallet action stopped.” |
+| 0–10s | Open the local compatibility checker with a redacted case. | “VeriAbstain helps builders diagnose why an Agentic Wallet action stopped.” |
 | 10–25s | Highlight Before and After, then Developer Mode and Simulation. | “In our saved pilot, the first attempt stopped before preview. The later attempt had Developer Mode enabled and simulated successfully.” |
 | 25–40s | Highlight fee, App approval and exact calldata. Select Download Markdown. | “The wallet displayed no fee and reported no separate App confirmation. The exact calldata is still unknown. The report preserves those distinctions and can be shared without the raw inputs.” |
 | 40–54s | Open the first finalized receipt on BscScan. | “A later transaction recorded an assessment from an Agent ID holder. The contract binds two digests to the recording wallet and counts each holder once.” |

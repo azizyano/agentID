@@ -548,15 +548,21 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   }
 
   assert.equal(get('header-wallet').textContent, 'Disconnect');
-  assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), scenario === 'select exposed account' ? otherWallet : participant);
+  const initialAddress = scenario === 'select exposed account' ? undefined : participant;
+  assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), initialAddress);
   const walletCallsBeforeHandoff = calls.length;
   handlers['verify-swap-link:click']();
-  assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), scenario === 'select exposed account' ? otherWallet : participant);
+  assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), initialAddress);
   assert.equal(calls.length, walletCallsBeforeHandoff);
   if (scenario === 'select exposed account') {
-    assert.equal(get('wallet-account-address').textContent, otherWallet);
+    assert.equal(get('wallet-account-address').textContent, '');
     assert.equal(get('wallet-account-choices').hidden, false);
-    assert.deepEqual(Array.from(get('wallet-account-select').options, item => item.value), [otherWallet, participant]);
+    assert.deepEqual(Array.from(get('wallet-account-select').options, item => item.value), ['', otherWallet, participant]);
+    await handlers['primary-action:click']();
+    assert.match(get('status-message').textContent, /Choose the account/);
+    assert.equal(calls.length, walletCallsBeforeHandoff);
+    get('wallet-account-select').value = otherWallet;
+    handlers['wallet-account-select:change']();
     await handlers['primary-action:click']();
     assert.equal(get('record-action').hidden, true);
     assert.match(get('status-message').textContent, /does not currently hold/);

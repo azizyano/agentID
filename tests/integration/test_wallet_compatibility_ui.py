@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[2]
+EXAMPLES = ROOT / "examples/wallet-compatibility"
 SERVER = runpy.run_path(str(ROOT / "tools/serve_wallet_compatibility.py"))
 HOST = "127.0.0.1:8765"
 ORIGIN = f"http://{HOST}"
@@ -47,8 +48,11 @@ def test_ui_serves_only_approved_paths_and_uses_a_same_origin_policy():
     assert request("GET", "/", host="example.test")[0] == 403
 
 
-def test_example_returns_owner_comparison_and_redacted_export():
-    status, _, body = request("GET", "/api/example")
+def test_two_imported_files_return_owner_comparison_and_redacted_export():
+    case = (EXAMPLES / "receipt-owner-preview.json").read_text(encoding="utf-8")
+    baseline = (EXAMPLES / "receipt-owner-developer-mode-off.json").read_text(encoding="utf-8")
+    payload = json.dumps({"case": case, "baseline": baseline, "now": 1795724572}).encode()
+    status, _, body = request("POST", "/api/report", payload)
     report = json.loads(body)
     assert status == 200
     assert report["before"]["checks"]["developer_mode"] == "DISABLED"
@@ -60,11 +64,11 @@ def test_example_returns_owner_comparison_and_redacted_export():
     assert "# VeriAbstain before-and-after report" in report["markdown"]
 
 
-def test_hosted_demo_uses_the_same_redacted_example():
+def test_hosted_page_has_no_packaged_or_automatically_loaded_example():
     assets = SERVER["ASSETS"]
-    demo_report = json.loads((assets / "example.json").read_text(encoding="utf-8"))
-    assert demo_report == SERVER["build_example_report"]()
-    assert "0x519664" not in json.dumps(demo_report)
+    assert not (assets / "example.json").exists()
+    assert "loadExample" not in (assets / "app.js").read_text(encoding="utf-8")
+    assert request("GET", "/api/example")[0] == 404
     public_page = (assets.parent / "index.html").read_text(encoding="utf-8")
     assert 'href="/compatibility/index.html"' in public_page
     assert request("GET", "/compatibility/app.js")[0] == 200
@@ -72,7 +76,7 @@ def test_hosted_demo_uses_the_same_redacted_example():
 
 
 def test_import_uses_the_existing_checker_and_keeps_the_payload_private():
-    case = (SERVER["EXAMPLES"] / "receipt-preview-matched.json").read_text(encoding="utf-8")
+    case = (EXAMPLES / "receipt-preview-matched.json").read_text(encoding="utf-8")
     payload = json.loads(case)
     body = json.dumps({"case": case, "now": 1795724500}).encode()
     status, _, response = request("POST", "/api/report", body)

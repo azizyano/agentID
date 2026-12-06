@@ -42,6 +42,9 @@
             <label for="activity-wallet-provider" id="activity-wallet-options" hidden>Wallet provider</label>
             <select id="activity-wallet-provider" aria-labelledby="activity-wallet-options" hidden></select>
             <button class="button secondary" id="activity-wallet-connect" type="button">Connect wallet</button>
+            <label id="activity-account-options" hidden>Choose the account that holds your Agent ID
+              <select id="activity-account-select"></select>
+            </label>
             <p id="activity-wallet-status" class="muted" role="status" hidden></p>
           </div>
           <div class="swap-form" id="saved" hidden>
@@ -102,7 +105,6 @@
           <a id="explorer" class="button secondary swap-explorer" target="_blank" rel="noreferrer" hidden>View transaction</a>
         </div>
         <div class="panel-body">
-          <button class="button secondary" id="launch-example" type="button">Try a public launch trade</button>
           <p class="muted" id="report-state" role="status">Look up an Agent ID wallet to see its activity.</p>
           <ol class="activity-list" id="activity-list" hidden></ol>
           <div id="observed" hidden>

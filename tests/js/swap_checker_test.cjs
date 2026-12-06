@@ -417,7 +417,7 @@ test('a public name or address loads wallet activity and carries the selected ad
 
 test('an exposed Agent ID wallet loads automatically and follows account changes without requesting access', async () => {
   const second = address('9');
-  const ui = swapPage({accounts: [wallet], handoff: second});
+  const ui = swapPage({accounts: [wallet]});
   await flush();
   assert.deepEqual(ui.walletCalls, ['eth_accounts']);
   assert.deepEqual(ui.checks, [wallet]);
@@ -534,26 +534,24 @@ test('the launch card checks its own rule, opens a historical receipt, and expor
   assert.match(ui.get('report-state').textContent, /did not establish.*OpenFour/);
 });
 
-test('the public launch example works without a wallet or local rule', async () => {
-  const exampleHash = '0xa18ee4223e26c242fd5a0f33be228fb5deb743e6592622aa17447ab8785de4b6';
-  const launch = await fixture({activity: launchActivity()}).reader.inspectActivity(exampleHash, wallet);
-  const requests = [];
-  for (const saved of [undefined, wallet]) {
-    const ruleKey = 'veriabstain.launchRule.v1.' + wallet;
-    const storedRule = JSON.stringify({maximum: '0.001', token, minimum: ''});
-    const storage = new Map([[ruleKey, storedRule]]);
-    const ui = swapPage({saved, disconnected: true, accounts: [wallet], storage,
-      async inspect(input, sender) { requests.push([input, sender]); return launch; }});
-    await flush();
-    ui.handlers['launch-example:click']();
-    await flush();
-    assert.match(ui.get('report-state').textContent, /Public example.*Finalized OpenFour/);
-    assert.equal(ui.get('activity-list').children[0].children[3].children[0].textContent, 'Review launch trade');
-    assert.deepEqual(ui.walletCalls, []);
-    assert.equal(ui.storage.get(ruleKey), storedRule);
-    assert.equal(ui.storage.get('veriabstain.ownSwapAgent'), saved && JSON.stringify({sender: saved}));
-  }
-  assert.deepEqual(requests, [[exampleHash, undefined], [exampleHash, undefined]]);
+test('wallet activity waits for an explicit choice when multiple accounts are shared', async () => {
+  const ui = swapPage({accounts: [], connectAccounts: [router, wallet]});
+  await flush();
+  await ui.handlers['activity-wallet-connect:click']();
+  assert.deepEqual(ui.checks, []);
+  assert.equal(ui.get('activity-account-options').hidden, false);
+  assert.equal(ui.get('profile-address').textContent, '');
+  ui.get('activity-account-select').value = wallet;
+  ui.handlers['activity-account-select:change']();
+  await flush();
+  assert.deepEqual(ui.checks, [wallet]);
+  assert.deepEqual(ui.walletCalls, ['eth_accounts', 'eth_requestAccounts']);
+  assert.equal(ui.get('profile-address').textContent, wallet);
+
+  const stale = swapPage({accounts: [router], handoff: wallet});
+  await flush();
+  assert.deepEqual(stale.checks, []);
+  assert.equal(stale.get('profile-address').textContent, '');
 });
 
 test('current precision labels a readable launch fill while the historical minimum remains unknown', async () => {

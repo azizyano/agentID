@@ -14,21 +14,19 @@
   <header class="site-header">
     <div class="shell header-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Veri<span>Abstain</span></span></div>
-      <span class="local-label"><span aria-hidden="true"></span><strong id="mode-label">Compatibility demo</strong></span>
+      <span class="local-label"><span aria-hidden="true"></span><strong id="mode-label">Preview checker</strong></span>
     </div>
   </header>
   <main class="shell" id="main">
     <div class="intro">
       <h1>Wallet compatibility</h1>
       <p>Compare saved Binance Agentic Wallet attempts and see what changed.</p>
-      <a class="jump-to-report" href="#report-title">View latest report</a>
     </div>
     <div class="workspace">
       <section class="panel input-panel" aria-labelledby="input-title" id="local-panel" hidden>
         <div class="panel-body">
           <h2 id="input-title">Evidence files</h2>
-          <p class="muted">Use the saved example or load your own redacted case files.</p>
-          <button class="button secondary" type="button" id="load-example">Load saved example</button>
+          <p class="muted">Load your redacted case files.</p>
           <form id="evidence-form">
             <label class="file-control">
               <span class="field-title">Latest attempt</span>
@@ -63,22 +61,21 @@
       </section>
       <section class="panel input-panel demo-panel" aria-labelledby="demo-title" id="demo-panel">
         <div class="panel-body">
-          <h2 id="demo-title">Saved preview demo</h2>
-          <p class="muted">Review a reported BNB Chain attempt from precheck to simulation. The comparison shows what the wallet exposed and which checks remain open.</p>
-          <a class="button secondary demo-link" href="/#agentic-receipt">Explore the Agent ID receipt</a>
+          <h2 id="demo-title">Review your own wallet preview</h2>
+          <p class="muted">Run the local checker with a redacted preview to compare the expected action with the wallet’s response.</p>
           <a class="text-button" href="https://github.com/azizyano/agentID">Run with your own case files</a>
         </div>
-        <div class="privacy"><span class="lock-icon" aria-hidden="true"></span><span>This demo reads a saved report. No wallet connection.</span></div>
+        <div class="privacy"><span class="lock-icon" aria-hidden="true"></span><span>Files stay on this device. No wallet connection.</span></div>
       </section>
-      <section class="panel report-panel" aria-labelledby="report-title" aria-busy="true" id="report-panel">
+      <section class="panel report-panel" aria-labelledby="report-title" aria-busy="false" id="report-panel" hidden>
         <div class="report-header">
           <div>
             <h2 id="report-title">Attempt comparison</h2>
-            <p class="report-source" id="report-source">Saved owner example</p>
+            <p class="report-source" id="report-source">Imported evidence</p>
           </div>
           <button class="button secondary export-button" type="button" id="download" disabled>Download Markdown</button>
         </div>
-        <div class="empty" id="empty-state" role="status">Loading the saved example…</div>
+        <div class="empty" id="empty-state" role="status">Choose a redacted case file to run an assessment.</div>
         <div id="report-content" hidden>
           <div class="scope" id="scope"></div>
           <div class="attempts" id="attempts"></div>

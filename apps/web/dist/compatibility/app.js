@@ -5,7 +5,6 @@ const caseInput = byId("case-input");
 const baselineInput = byId("baseline-input");
 const caseTime = byId("case-time");
 const baselineTime = byId("baseline-time");
-const loadButton = byId("load-example");
 const runButton = byId("run-report");
 const download = byId("download");
 const reportPanel = byId("report-panel");
@@ -166,7 +165,6 @@ function syncInputs() {
   byId("baseline-name").textContent = baselineInput.files[0]?.name || "No file selected";
   byId("clear-baseline").hidden = !hasBaseline;
   baselineTime.disabled = !hasBaseline || busy;
-  loadButton.disabled = busy;
   runButton.disabled = busy || !caseInput.files.length;
 }
 
@@ -192,10 +190,10 @@ async function run(load, source) {
   message("Reading saved evidence…");
   try {
     render(await load(), source);
-    message(source === "Saved owner example" ? "Saved example loaded." : "Assessment ready.");
+    message("Assessment ready.");
   } catch (error) {
     byId("report-content").hidden = true;
-    byId("empty-state").textContent = "Choose valid case files or load the saved example.";
+    byId("empty-state").textContent = "Choose valid case files.";
     byId("empty-state").hidden = false;
     byId("report-title").textContent = "Wallet assessment";
     byId("report-source").textContent = "";
@@ -215,16 +213,9 @@ async function requestReport(path, options) {
     throw new Error("The local checker is unavailable. Check that the workspace server is running.");
   }
   if (!response.ok) {
-    throw new Error(options
-      ? "The checker could not read these cases. Check the JSON, evaluation times, and expected action."
-      : "The saved example could not be loaded.");
+    throw new Error("The checker could not read these cases. Check the JSON, evaluation times, and expected action.");
   }
   return response.json();
-}
-
-function loadExample() {
-  const path = LOCAL_WORKSPACE ? "/api/example" : "/compatibility/example.json";
-  return run(() => requestReport(path), "Saved owner example");
 }
 
 function runImported(event) {
@@ -274,11 +265,10 @@ if (LOCAL_WORKSPACE) {
     baselineInput.focus();
   });
   byId("evidence-form").addEventListener("submit", runImported);
-  loadButton.addEventListener("click", loadExample);
 }
 download.addEventListener("click", downloadReport);
 syncInputs();
-byId("mode-label").textContent = LOCAL_WORKSPACE ? "Local workspace" : "Compatibility demo";
+byId("mode-label").textContent = LOCAL_WORKSPACE ? "Local workspace" : "Preview checker";
 byId("local-panel").hidden = !LOCAL_WORKSPACE;
 byId("demo-panel").hidden = LOCAL_WORKSPACE;
-loadExample();
+reportPanel.hidden = !LOCAL_WORKSPACE;

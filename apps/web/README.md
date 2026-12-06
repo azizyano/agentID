@@ -1,9 +1,9 @@
 # Existing VeriAbstain receipt console
 
 This static interface supports the deployed BSC receipt MVP. The
-[compatibility demo](dist/compatibility/index.html) displays a fixed saved
-comparison and exports Markdown. The full checker for private case imports
-runs locally. See the [active specification](../../docs/PROJECT_SPEC.md).
+[compatibility page](dist/compatibility/index.html) links to the local
+checker for importing redacted case files and exporting Markdown. See the
+[active specification](../../docs/PROJECT_SPEC.md).
 The owner hosts the existing preview on Vercel. Updates require separate
 hosting approval.
 
@@ -16,11 +16,8 @@ hosting approval.
 Open `http://127.0.0.1:4173`. Use any browser for the Agentic Wallet prompt or
 a compatible extension for the connected-wallet flow.
 
-Open `http://127.0.0.1:4173/compatibility/index.html` to try the public demo
-without a wallet. After changing a shared sample, regenerate its static
-report from the repository root with
-`..venv\Scripts\python.exe tools\veriabstain.py compat-ui --export-demo`.
-The report test checks that it matches the local checker.
+Run `./.venv/Scripts/python.exe tools/veriabstain.py compat-ui` to open
+the local workspace and use your own redacted preview evidence.
 
 The page makes only read-only wallet-provider calls on startup. Connecting,
 switching networks, and recording a receipt each require an explicit user
@@ -102,7 +99,7 @@ Follow these steps only with approval to update the hosted receipt console.
 2. Import your repository in Vercel and set **Root Directory** to `apps/web`.
    The included configuration selects **Other**, an empty build command, and
    `dist` as the output directory. Leave environment variables empty.
-3. Deploy and check the production compatibility demo at
+3. Deploy and check the production compatibility page at
    `/compatibility/index.html`. Then open the receipt console in a browser
    with the wallet that holds
    the Agent ID. Check that the runtime and holder checks pass and that the
@@ -134,7 +131,8 @@ includes no backend, account system, credential handling or private uploads.
 2. A lookup stays in this browser until you switch or use **Forget saved
    wallet**. If you already connected a browser wallet and have no saved
    selection, Wallet activity can load the connected holder automatically.
-   It confirms the account with the wallet after navigation. **Connect wallet**
+   It confirms the account with the wallet after navigation. If multiple
+   accounts are shared, choose one before loading its activity. **Connect wallet**
    and **Disconnect wallet** are available on Wallet activity. **Prepare a
    receipt** passes only the public address to the receipt form on this site.
 3. Review the transaction summaries and sender gas fees. Open **Compare a
@@ -152,8 +150,6 @@ includes no backend, account system, credential handling or private uploads.
    **Download evidence** saves the public receipt summary and its SHA-256
    digest. The file omits local rule inputs and the rule result.
 
-**Try a public launch trade** replays an existing buy without connecting a
-wallet, changing a saved wallet or applying a local buy rule.
 Amounts in the activity summary may be rounded. The expanded review retains
 exact values and raw token units. When the trade-block precision is unavailable,
 the card labels a token count scaled using current finalized decimals. A saved

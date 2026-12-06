@@ -11,6 +11,11 @@
       .map(account => account.toLowerCase()).filter(account => account !== zeroAddress))];
   }
 
+  function selectedAddress(accounts, preferred) {
+    if (accounts.includes(preferred)) return preferred;
+    return accounts.length === 1 ? accounts[0] : null;
+  }
+
   function discover(onChange) {
     const announced = new Map();
 
@@ -91,5 +96,5 @@
     return {refresh, selected, remember};
   }
 
-  globalThis.VeriAbstainWalletProvider = Object.freeze({discover, exposedAddresses});
+  globalThis.VeriAbstainWalletProvider = Object.freeze({discover, exposedAddresses, selectedAddress});
 })();

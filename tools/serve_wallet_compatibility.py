@@ -23,8 +23,6 @@ from veriabstain_eval.workers import strict_json
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "apps/web/dist/compatibility"
-EXAMPLES = ROOT / "examples/wallet-compatibility"
-EXAMPLE_TIME = 1795724572
 MAX_REQUEST_BYTES = 12 * MAX_REPORT_BYTES + 1024
 STATIC = {
     "/": ("index.html", "text/html"),
@@ -69,12 +67,6 @@ def build_report(request: ReportInput) -> dict:
     }
 
 
-def build_example_report() -> dict:
-    case = (EXAMPLES / "receipt-owner-preview.json").read_text(encoding="utf-8")
-    baseline = (EXAMPLES / "receipt-owner-developer-mode-off.json").read_text(encoding="utf-8")
-    return build_report(ReportInput(case=case, baseline=baseline, now=EXAMPLE_TIME))
-
-
 class CompatibilityHandler(BaseHTTPRequestHandler):
     timeout = 5
 
@@ -106,9 +98,6 @@ class CompatibilityHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get_all("Host") != [self.authority]:
             self.respond_json(403, {"status": "FORBIDDEN"})
-            return
-        if self.path == "/api/example":
-            self.respond_json(200, build_example_report())
             return
         asset = STATIC.get(self.path)
         if asset is None:
@@ -153,13 +142,7 @@ class CompatibilityHandler(BaseHTTPRequestHandler):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765, help="Local port, or 0 to use an available port.")
-    parser.add_argument("--export-demo", action="store_true", help="Regenerate the redacted static demo report.")
     args = parser.parse_args()
-    if args.export_demo:
-        destination = ASSETS / "example.json"
-        destination.write_text(json.dumps(build_example_report(), indent=2) + "\n", encoding="utf-8")
-        print(f"Saved {destination.relative_to(ROOT)}")
-        return 0
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
     with ThreadingHTTPServer(("127.0.0.1", args.port), CompatibilityHandler) as server:

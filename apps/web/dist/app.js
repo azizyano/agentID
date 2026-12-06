@@ -78,7 +78,7 @@
     agenticVerify: $('agentic-verify-button'),
     agenticStatus: $('agentic-status'),
   };
-  const {discover, exposedAddresses} = globalThis.VeriAbstainWalletProvider;
+  const {discover, exposedAddresses, selectedAddress} = globalThis.VeriAbstainWalletProvider;
   const wallets = discover(renderWalletChoices);
 
   function setMessage(text, kind = '') {
@@ -102,13 +102,19 @@
 
   function applyAccounts(accounts, preferred = state.account) {
     state.accounts = exposedAddresses(accounts);
-    state.account = state.accounts.includes(preferred) ? preferred : state.accounts[0] ?? null;
+    state.account = selectedAddress(state.accounts, preferred);
     const options = state.accounts.map(account => {
       const option = document.createElement('option');
       option.value = account;
       option.textContent = core.shorten(account, 10, 6);
       return option;
     });
+    if (options.length > 1) {
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Choose an account';
+      options.unshift(placeholder);
+    }
     elements.accountSelect.replaceChildren(...options);
     handOffSwapWallet();
     resetChecks();
@@ -259,25 +265,26 @@
 
   function renderConnection() {
     const connected = Boolean(state.account);
+    const hasAccounts = state.accounts.length > 0;
     const correctChain = state.chainId === cfg.chainIdHex;
     elements.dot.className = `status-dot${connected && correctChain ? ' online' : connected ? ' warning' : ''}`;
     elements.connection.textContent = connected
       ? correctChain ? `${providerLabel} · ${core.shorten(state.account)}` : 'Wrong network'
-      : 'Wallet disconnected';
-    elements.headerWallet.textContent = connected ? 'Disconnect' : 'Connect wallet';
-    elements.walletProviders.hidden = connected || walletChoices.length < 2;
+      : hasAccounts ? 'Choose a wallet account' : 'Wallet disconnected';
+    elements.headerWallet.textContent = hasAccounts ? 'Disconnect' : 'Connect wallet';
+    elements.walletProviders.hidden = hasAccounts || walletChoices.length < 2;
     elements.walletProviderSelect.disabled = state.busy;
-    elements.accountDetails.hidden = !connected;
+    elements.accountDetails.hidden = !hasAccounts;
     elements.accountAddress.textContent = state.account ?? '';
-    elements.accountProvider.textContent = connected ? providerLabel : '';
-    elements.accountChoices.hidden = !connected || state.accounts.length < 2;
+    elements.accountProvider.textContent = hasAccounts ? providerLabel : '';
+    elements.accountChoices.hidden = state.accounts.length < 2;
     elements.accountSelect.value = state.account ?? '';
     elements.accountSelect.disabled = state.busy;
     elements.session.textContent = connected ? `SESSION ${state.account.slice(2, 8).toUpperCase()}` : 'SESSION —';
     elements.primary.textContent = walletChoices.length === 0
       ? 'Connect with a wallet browser'
       : !connected
-        ? 'Connect wallet'
+        ? hasAccounts ? 'Choose a wallet account' : 'Connect wallet'
         : !correctChain
           ? 'Switch to BNB Chain'
           : hasPending() ? 'Check previous transaction' : 'Run integrity check';
@@ -318,12 +325,14 @@
       applyAccounts(accounts);
       wallets.remember(choice);
       watchWallet(provider);
-      if (globalThis.location?.search === '?next=swap') {
+      if (state.account && globalThis.location?.search === '?next=swap') {
         handOffSwapWallet();
         globalThis.location.assign('/swap/index.html');
         return;
       }
-      if (state.chainId !== cfg.chainIdHex) {
+      if (!state.account) {
+        setMessage('Choose the account that holds your Agent ID.');
+      } else if (state.chainId !== cfg.chainIdHex) {
         setMessage('Switch to BNB Smart Chain mainnet to continue.');
       } else {
         setMessage('Wallet connected. Run the integrity check or prepare a receipt preview prompt.');
@@ -338,7 +347,7 @@
 
   function toggleWallet() {
     if (state.busy) return;
-    if (!state.account) return connect();
+    if (!state.accounts.length) return connect();
     rememberDisconnect(true);
     applyAccounts([]);
     renderConnection();
@@ -481,7 +490,11 @@
 
   async function auditAction() {
     if (state.busy) return;
-    if (!state.account) return connect();
+    if (!state.account) {
+      if (!state.accounts.length) return connect();
+      elements.accountSelect.focus?.();
+      return setMessage('Choose the account that holds your Agent ID.');
+    }
     if (state.chainId !== cfg.chainIdHex) return switchNetwork();
     const account = state.account;
     try {
@@ -832,6 +845,10 @@
       state.chainId = await rpc('eth_chainId').catch(() => null);
       const accounts = await rpc('eth_accounts');
       if (wallets.selected(walletChoices)?.provider !== provider) return;
+      if (preferred && !exposedAddresses(accounts).includes(preferred)) {
+        setMessage('The previously selected address is no longer shared. Connect your wallet to choose an account.');
+        return;
+      }
       applyAccounts(accounts, preferred);
       if (state.account && state.chainId === cfg.chainIdHex) {
         setMessage(hasPending() ? 'Check your previous wallet request before recording another receipt.' :
