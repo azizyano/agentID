@@ -1,3 +1,21 @@
+# Wallet activity connection — 2026-12-06
+
+Wallet activity offers in-page Connect and Disconnect controls. The
+homepage keeps the selected public account for same-tab navigation.
+Wallet activity restores it through `eth_accounts` and requires a user
+choice when multiple legacy providers have an ambiguous match. An explicit
+connection uses `eth_requestAccounts` on the selected provider. Public
+name and address lookup remain available without an extension.
+
+Ran the six standalone JavaScript suites (71 passed), `node --check` on
+both page scripts and `git diff --check`. Provider fixtures covered
+handoff, overlapping accounts and in-page reconnect. The browser check
+confirmed that Connect stayed on the activity URL without an extension
+and that the public lookup still returned three entries. Stopped the
+temporary loopback server. The fix is local pending deployment approval.
+
+---
+
 # Agent ID lookup and receipt handoff — 2026-12-04
 
 Added **Look up an Agent ID** as the homepage entry to Wallet activity.

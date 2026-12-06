@@ -100,9 +100,9 @@
     state.plan = null;
   }
 
-  function applyAccounts(accounts) {
+  function applyAccounts(accounts, preferred = state.account) {
     state.accounts = exposedAddresses(accounts);
-    if (!state.accounts.includes(state.account)) state.account = state.accounts[0] ?? null;
+    state.account = state.accounts.includes(preferred) ? preferred : state.accounts[0] ?? null;
     const options = state.accounts.map(account => {
       const option = document.createElement('option');
       option.value = account;
@@ -110,6 +110,7 @@
       return option;
     });
     elements.accountSelect.replaceChildren(...options);
+    handOffSwapWallet();
     resetChecks();
   }
 
@@ -313,8 +314,8 @@
       const accounts = await rpc('eth_requestAccounts');
       if (exposedAddresses(accounts).length === 0) throw new Error('Wallet did not expose an account');
       state.chainId = await rpc('eth_chainId').catch(() => null);
-      applyAccounts(accounts);
       rememberDisconnect(false);
+      applyAccounts(accounts);
       wallets.remember(choice);
       watchWallet(provider);
       if (globalThis.location?.search === '?next=swap') {
@@ -348,6 +349,7 @@
     const account = elements.accountSelect.value;
     if (state.busy || state.disconnected || !state.accounts.includes(account)) return;
     state.account = account;
+    handOffSwapWallet();
     resetChecks();
     renderConnection();
     setMessage('Wallet account selected. Run a new integrity check.');
@@ -808,8 +810,10 @@
 
   async function bootstrap() {
     void readCounters();
+    let preferred;
     try {
       state.disconnected = globalThis.sessionStorage?.getItem(disconnectKey) === '1';
+      preferred = globalThis.sessionStorage?.getItem(swapWalletKey);
     } catch {
       // Some browsers disallow storage in private contexts.
     }
@@ -828,7 +832,7 @@
       state.chainId = await rpc('eth_chainId').catch(() => null);
       const accounts = await rpc('eth_accounts');
       if (wallets.selected(walletChoices)?.provider !== provider) return;
-      applyAccounts(accounts);
+      applyAccounts(accounts, preferred);
       if (state.account && state.chainId === cfg.chainIdHex) {
         setMessage(hasPending() ? 'Check your previous wallet request before recording another receipt.' :
           'Wallet already connected. Run the finalized integrity check.');

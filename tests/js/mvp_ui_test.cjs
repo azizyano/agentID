@@ -548,6 +548,7 @@ test(`receipt records reviewed calldata and handles ${scenario} safely`, async (
   }
 
   assert.equal(get('header-wallet').textContent, 'Disconnect');
+  assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), scenario === 'select exposed account' ? otherWallet : participant);
   const walletCallsBeforeHandoff = calls.length;
   handlers['verify-swap-link:click']();
   assert.equal(tabSession.get('veriabstain.swapWalletHandoff'), scenario === 'select exposed account' ? otherWallet : participant);

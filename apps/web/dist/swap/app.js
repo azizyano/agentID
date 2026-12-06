@@ -26,6 +26,10 @@
   let profileSource = null;
   let savedProfile = null;
   let connectedAddress;
+  let activeWallet = null;
+  let walletChoices = [];
+  let connecting = false;
+  let walletRead = 0;
   let currentReport = null;
   let currentActivity = [];
   let currentActivityIsExample = false;
@@ -439,16 +443,23 @@
       : {status: 'LAUNCH_OUT_OF_SCOPE', hash: entry.hash};
   }
 
-  function applyWalletAccounts(accounts, preferred = null) {
+  function applyWalletAccounts(accounts, preferred = null, chooseConnected = false) {
     const exposed = exposedAddresses(accounts);
-    const candidate = exposed.includes(preferred) ? preferred : exposed[0] ?? null;
-    if (candidate === connectedAddress) return;
-    const firstRead = connectedAddress === undefined;
+    const wanted = preferred ?? connectedAddress;
+    const candidate = exposed.includes(wanted) ? wanted : exposed[0] ?? null;
+    if (candidate === connectedAddress && !chooseConnected) return;
+    const previous = connectedAddress;
     connectedAddress = candidate;
-    if (lookingUpWallet || (savedProfile && !firstRead)) return;
+    try {
+      if (candidate) sessionStorage.setItem(swapWalletKey, candidate);
+      else if (previous) sessionStorage.removeItem(swapWalletKey);
+    } catch { /* The current page can still follow the wallet. */ }
+    renderWalletConnection();
+    if (lookingUpWallet || (profileSource === 'saved' && !chooseConnected)) return;
+    const useSaved = savedProfile && (!candidate || (!chooseConnected && profileSource !== 'connected'));
     selectProfile(null);
     return run(async isCurrent => {
-      if (savedProfile) {
+      if (useSaved) {
         const saved = savedProfile.name ? await verifier.setupName(savedProfile.name) : await verifier.setupWallet(savedProfile.sender);
         if (!isCurrent()) return null;
         if (saved.sender !== savedProfile.sender) throw new Error('The saved Agent ID holder changed. Look up the name again.');
@@ -597,46 +608,134 @@
   try {
     explicitlyDisconnected = sessionStorage.getItem(disconnectKey) === '1';
     const connected = sessionStorage.getItem(swapWalletKey);
-    sessionStorage.removeItem(swapWalletKey);
     if (addressPattern.test(connected)) preferred = connected.toLowerCase();
   } catch {
     // The address can also be taken from a public receipt.
   }
-  displayProfile();
-  if (explicitlyDisconnected) {
-    void applyWalletAccounts([]);
-    return;
-  }
-
-  let activeWallet = null;
-  let ready = false;
+  const watchedWallets = new WeakSet();
+  let walletChoicesReady = false;
   const wallets = discover(choices => {
-    if (ready) loadWallet(choices);
+    if (!walletChoicesReady) return;
+    renderWalletChoices(choices);
+    void restoreWallet();
   });
 
-  function loadWallet(choices) {
-    if (activeWallet) return;
-    const choice = wallets.selected(choices);
-    if (!choice) {
-      void applyWalletAccounts([]);
+  function renderWalletConnection() {
+    const connected = Boolean(connectedAddress);
+    const choose = !connected && walletChoices.length > 1;
+    $('activity-wallet-provider').hidden = !choose;
+    $('activity-wallet-options').hidden = !choose;
+    $('activity-wallet-provider').disabled = connecting;
+    $('activity-wallet-connect').disabled = connecting;
+    $('activity-wallet-connect').textContent = connected ? 'Disconnect wallet' : 'Connect wallet';
+    $('activity-wallet-status').textContent = connected ? `Connected · ${activeWallet.label} · ${core.shorten(connectedAddress)}` : '';
+    $('activity-wallet-status').hidden = !connected;
+  }
+
+  function renderWalletChoices(choices) {
+    const select = $('activity-wallet-provider');
+    const previous = select.value;
+    walletChoices = choices;
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Choose a wallet';
+    select.replaceChildren(placeholder, ...choices.map(choice => {
+      const option = document.createElement('option');
+      option.value = choice.key;
+      option.textContent = choice.label;
+      return option;
+    }));
+    select.value = choices.find(choice => choice.key === previous)?.key ?? wallets.selected(choices)?.key ?? '';
+    renderWalletConnection();
+  }
+
+  function useWallet(choice) {
+    activeWallet = choice;
+    if (watchedWallets.has(choice.provider)) return;
+    watchedWallets.add(choice.provider);
+    function changed(accounts) {
+      if (explicitlyDisconnected || activeWallet?.provider !== choice.provider) return;
+      ++walletRead;
+      void applyWalletAccounts(accounts, connectedAddress === undefined ? preferred : null);
+    }
+    choice.provider.on?.('accountsChanged', changed);
+    choice.provider.on?.('disconnect', () => changed([]));
+  }
+
+  async function restoreWallet() {
+    if (activeWallet || connecting || explicitlyDisconnected) return;
+    const read = ++walletRead;
+    const selected = wallets.selected(walletChoices);
+    if (selected) useWallet(selected);
+    const candidates = selected ? [selected] : preferred ? walletChoices : [];
+    const reads = await Promise.allSettled(candidates.map(async choice => ({choice,
+      accounts: exposedAddresses(await choice.provider.request({method: 'eth_accounts'})),
+    })));
+    if (read !== walletRead) return;
+    const matches = reads.flatMap(result => result.status === 'fulfilled' &&
+      (selected ? result.value.accounts.length > 0 : result.value.accounts.includes(preferred)) ? [result.value] : []);
+    if (matches.length === 1 && reads.every(result => result.status === 'fulfilled')) {
+      const {choice, accounts} = matches[0];
+      useWallet(choice);
+      await applyWalletAccounts(accounts, preferred);
+    } else {
+      activeWallet = null;
+      await applyWalletAccounts([]);
+    }
+  }
+
+  function rememberDisconnect(value) {
+    explicitlyDisconnected = value;
+    try {
+      if (value) sessionStorage.setItem(disconnectKey, '1');
+      else sessionStorage.removeItem(disconnectKey);
+    } catch { /* The choice still applies on this page. */ }
+  }
+
+  async function toggleWallet() {
+    if (connecting) return;
+    ++walletRead;
+    if (connectedAddress) {
+      rememberDisconnect(true);
+      activeWallet = null;
+      await applyWalletAccounts([]);
       return;
     }
-    activeWallet = choice.provider;
-    let accountEventSeen = false;
-    function updateWallet(accounts) {
-      accountEventSeen = true;
-      void applyWalletAccounts(accounts);
+    activeWallet = null;
+    connecting = true;
+    renderWalletChoices(wallets.refresh());
+    $('status').textContent = '';
+    try {
+      const choice = walletChoices.find(item => item.key === $('activity-wallet-provider').value) ??
+        (walletChoices.length === 1 ? walletChoices[0] : null);
+      if (!choice) {
+        $('status').textContent = walletChoices.length ? 'Choose a wallet to connect.'
+          : 'Open Wallet activity in a wallet browser or use a public Agent ID lookup.';
+        return;
+      }
+      const accounts = exposedAddresses(await choice.provider.request({method: 'eth_requestAccounts'}));
+      if (!accounts.length) throw new Error('Wallet did not expose an account');
+      rememberDisconnect(false);
+      wallets.remember(choice);
+      useWallet(choice);
+      await applyWalletAccounts(accounts, null, true);
+    } catch (error) {
+      $('status').textContent = error?.code === 4001 ? 'Wallet connection was declined.'
+        : 'Could not connect. Unlock your wallet and try again.';
+    } finally {
+      connecting = false;
+      renderWalletConnection();
     }
-    activeWallet.on?.('accountsChanged', updateWallet);
-    activeWallet.on?.('disconnect', () => updateWallet([]));
-    void Promise.resolve()
-      .then(() => activeWallet.request({method: 'eth_accounts'}))
-      .then(
-        accounts => { if (!accountEventSeen) return applyWalletAccounts(accounts, preferred); },
-        () => { if (!accountEventSeen) return applyWalletAccounts([]); },
-      );
   }
-  const choices = wallets.refresh();
-  ready = true;
-  loadWallet(choices);
+
+  $('activity-wallet-connect').addEventListener('click', toggleWallet);
+  globalThis.addEventListener?.('ethereum#initialized', () => {
+    renderWalletChoices(wallets.refresh());
+    void restoreWallet();
+  });
+  displayProfile();
+  renderWalletChoices(wallets.refresh());
+  walletChoicesReady = true;
+  if (explicitlyDisconnected) void applyWalletAccounts([]);
+  else void restoreWallet();
 })();

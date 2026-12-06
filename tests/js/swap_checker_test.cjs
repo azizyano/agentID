@@ -292,7 +292,8 @@ test('an unsupported or inconsistent OpenFour receipt cannot produce a launch ve
   assert.equal((await fixture({activity}).reader.inspectActivity(swapHash, wallet)).action, null);
 });
 
-function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, entries = [],
+function swapPage({accounts, connectAccounts = accounts, saved, handoff, disconnected, otherBrowserWallet, legacyChoices,
+  providerPreference, entries = [],
   verify = async sender => ({sender}), resolve, inspect, download, storage = new Map()}) {
   const elements = new Map();
   const events = {};
@@ -303,6 +304,7 @@ function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, e
   const session = new Map();
   if (handoff) session.set('veriabstain.swapWalletHandoff', handoff);
   if (disconnected) session.set('veriabstain.walletDisconnected', '1');
+  if (providerPreference) session.set('veriabstain.walletProvider', providerPreference);
   if (otherBrowserWallet) session.set('veriabstain.walletProvider', 'binance-wallet');
   const makeElement = id => ({
     hidden: false, dataset: {}, textContent: '', value: '', children: [],
@@ -328,7 +330,7 @@ function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, e
       },
     })},
     ethereum: {
-      async request({method}) { walletCalls.push(method); return accounts; },
+      async request({method}) { walletCalls.push(method); return method === 'eth_requestAccounts' ? connectAccounts : accounts; },
       on(event, action) { events[event] = action; },
     },
     document: {getElementById: get, createElement: makeElement},
@@ -345,6 +347,13 @@ function swapPage({accounts, saved, handoff, disconnected, otherBrowserWallet, e
       walletCalls.push(`other:${method}`);
       return [otherBrowserWallet];
     }};
+  }
+  if (legacyChoices) {
+    const primary = context.ethereum;
+    context.ethereum = {providers: [primary, {isMetaMask: true, async request({method}) {
+      walletCalls.push(`legacy:${method}`);
+      return legacyChoices;
+    }}]};
   }
   const dist = path.join(__dirname, '../../apps/web/dist');
   vm.runInNewContext(fs.readFileSync(path.join(dist, 'wallet-provider.js'), 'utf8'), context);
@@ -600,6 +609,48 @@ test('Verify Swap reads the selected Binance provider after leaving the receipt 
   assert.deepEqual(ui.walletCalls, ['eth_accounts']);
   assert.deepEqual(ui.checks, [wallet]);
   assert.equal(ui.get('profile-address').textContent, wallet);
+});
+
+test('wallet activity restores a uniquely exposed handed-off account with multiple legacy wallets', async () => {
+  const ui = swapPage({accounts: [router, wallet], legacyChoices: [registry], handoff: wallet});
+  await flush();
+  assert.deepEqual(ui.walletCalls, ['eth_accounts', 'legacy:eth_accounts']);
+  assert.deepEqual(ui.checks, [wallet]);
+  assert.equal(ui.get('profile-address').textContent, wallet);
+  assert.equal(ui.get('activity-wallet-connect').textContent, 'Disconnect wallet');
+
+  const ambiguous = swapPage({accounts: [wallet], legacyChoices: [wallet], handoff: wallet});
+  await flush();
+  assert.deepEqual(ambiguous.checks, []);
+  assert.equal(ambiguous.get('activity-wallet-provider').hidden, false);
+  assert.equal(ambiguous.get('activity-wallet-connect').textContent, 'Connect wallet');
+});
+
+test('wallet activity connects and disconnects on the same page using the selected provider', async () => {
+  const ui = swapPage({accounts: [], legacyChoices: [registry], saved: router, disconnected: true});
+  await flush();
+  assert.deepEqual(ui.walletCalls, []);
+  assert.deepEqual(ui.checks, [router]);
+  await ui.handlers['activity-wallet-connect:click']();
+  assert.match(ui.get('status').textContent, /Choose a wallet/);
+  assert.deepEqual(ui.walletCalls, []);
+  ui.get('activity-wallet-provider').value = 'injected:1';
+  await ui.handlers['activity-wallet-connect:click']();
+  assert.deepEqual(ui.walletCalls, ['legacy:eth_requestAccounts']);
+  assert.equal(ui.get('profile-address').textContent, registry);
+  assert.equal(ui.session.get('veriabstain.swapWalletHandoff'), registry);
+  assert.equal(ui.session.has('veriabstain.walletDisconnected'), false);
+  await ui.handlers['activity-wallet-connect:click']();
+  assert.equal(ui.get('activity-wallet-connect').textContent, 'Connect wallet');
+  assert.equal(ui.get('profile-address').textContent, router);
+  assert.equal(ui.session.has('veriabstain.swapWalletHandoff'), false);
+  assert.equal(ui.session.get('veriabstain.walletDisconnected'), '1');
+
+  const sole = swapPage({accounts: [], connectAccounts: [wallet], providerPreference: 'unavailable-wallet'});
+  await flush();
+  await sole.handlers['activity-wallet-connect:click']();
+  assert.deepEqual(sole.walletCalls, ['eth_requestAccounts']);
+  assert.equal(sole.get('profile-address').textContent, wallet);
 });
 
 test('a slow holder check from the old wallet cannot replace the current account', async () => {

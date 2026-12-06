@@ -37,8 +37,13 @@
             <input id="setup-hash" placeholder="name.ai or 0x…" maxlength="100" autocomplete="off" spellcheck="false" autocapitalize="off" required>
             <button class="button primary" id="setup-button" type="submit">Show wallet activity</button>
             <p class="muted">You can also paste a transaction link. The lookup is read-only and your selection stays in this browser.</p>
-            <a class="button secondary swap-explorer" href="/?next=swap#header-wallet">Connect wallet</a>
           </form>
+          <div class="swap-form wallet-connection">
+            <label for="activity-wallet-provider" id="activity-wallet-options" hidden>Wallet provider</label>
+            <select id="activity-wallet-provider" aria-labelledby="activity-wallet-options" hidden></select>
+            <button class="button secondary" id="activity-wallet-connect" type="button">Connect wallet</button>
+            <p id="activity-wallet-status" class="muted" role="status" hidden></p>
+          </div>
           <div class="swap-form" id="saved" hidden>
             <p id="saved-wallet" class="saved-name"></p>
             <p class="muted">Holder address · <a id="profile-address" target="_blank" rel="noreferrer"></a></p>

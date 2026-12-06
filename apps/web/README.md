@@ -134,8 +134,9 @@ includes no backend, account system, credential handling or private uploads.
 2. A lookup stays in this browser until you switch or use **Forget saved
    wallet**. If you already connected a browser wallet and have no saved
    selection, Wallet activity can load the connected holder automatically.
-   **Prepare a receipt** passes only the public address to the receipt
-   form on this site.
+   It confirms the account with the wallet after navigation. **Connect wallet**
+   and **Disconnect wallet** are available on Wallet activity. **Prepare a
+   receipt** passes only the public address to the receipt form on this site.
 3. Review the transaction summaries and sender gas fees. Open **Compare a
    specific USDT buy** if you want to compare a buy with the approved USDT
    spend, output contract, and optional minimum received.
